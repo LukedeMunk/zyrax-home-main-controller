@@ -218,6 +218,6 @@ def hub_signal_received():
         
     return receive_hub_event({
         "event_id": event.get("event_id", request.headers.get("Idempotency-Key")),
-        "hub_id": event.get("hub_id"),
+        "hub_id": event.get("id"),
         "data": event.get("data")
     })

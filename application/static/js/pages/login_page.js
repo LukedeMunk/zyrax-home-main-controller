@@ -104,6 +104,7 @@ function initialize() {
         welcomeBtnElem.onclick = () => scrollToSection("profileContainer", signal);
         welcomeBtnElem.textContent = TEXT_PROFILES;
 
+        restoreRememberedProfile();
         return;
     }
 
@@ -173,25 +174,28 @@ async function login() {
 
     sessionStorage.setItem("loggedIn", 1);
 
-    if (rememberUser) {
-        if (userProfiles.some(profile => String(profile.id) === profileId)) {
-            showTitle(personalWelcomeTitleElem, VAR_TEXT_WELCOME_BACK(
-                userProfiles[userProfiles.findIndex(profile =>
-                    String(profile.id) === profileId)].name
-            ));
-            scrollToSection("emptyContainer", signal);
-            delay(() =>
-
-                changeProfile(profileId, true), 300);                       //Give some time for scrolling animation
-            return;
-        }
-    }
-
     picker.update({ profiles: userProfiles });
-    scrollToSection("profileContainer", signal);
+    if (!restoreRememberedProfile()) scrollToSection("profileContainer", signal);
 }
 
 //#region Utilities
+/****************************************************************************/
+/*!
+ * @brief   Restores the saved profile if it belongs to the signed-in account.
+ */
+/****************************************************************************/
+function restoreRememberedProfile() {
+    if (!rememberUser) return false;
+    const savedId = localStorage.getItem("profileId");
+    const profile = userProfiles.find(item => String(item.id) === savedId);
+    if (!profile) return false;
+
+    showTitle(personalWelcomeTitleElem, VAR_TEXT_WELCOME_BACK(profile.name));
+    scrollToSection("emptyContainer", signal);
+    delay(() => changeProfile(profile.id, true), 300);
+    return true;
+}
+
 /****************************************************************************/
 /*!
  * @brief   Toggles whether the user wants to stay logged in.
@@ -285,6 +289,7 @@ async function changeProfile(id, scrollDown = false) {
         if (scrollDown) scrollToSection("emptyContainer", signal);
         delay(() => location.assign("/"), 700);
     } catch (error) {
+        if (scrollDown && !signal.aborted) scrollToSection("profileContainer", signal);
         if (!signal.aborted) banners.show({
             title: TEXT_SERVER_ERROR,
             message: error.message,

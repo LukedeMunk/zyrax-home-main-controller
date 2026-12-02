@@ -94,7 +94,6 @@ id("profileSelectContainer").addEventListener("ui:select", event => loadProfile(
 /****************************************************************************/
 sections.addEventListener("ui:action", ({ detail }) => {
     if (detail.action === "logout") {
-        localStorage.removeItem("profileId");
         sessionStorage.removeItem("profileId");
         sessionStorage.removeItem("loggedIn");
         location.assign(API_URL_LOGOUT);

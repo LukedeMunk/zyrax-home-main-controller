@@ -210,6 +210,18 @@
     min-width: 0;
 }
 
+.tile-brightness-controls {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 10px;
+}
+
+.tile-brightness-controls > .range-field {
+    min-width: 0;
+}
+
 .dashboard-tile-dragging:hover {
     transform: none;
 }

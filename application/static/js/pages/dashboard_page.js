@@ -593,7 +593,7 @@ function updateDeviceTileStates(tile, showErrorMessages = false) {
 
         if (device.number_of_leds == 0) {
             const icon = {
-                icon: "fa-duotone fa-solid fa-circle-exclamation fa-xl",
+                icon: "fa-duotone fa-solid fa-circle-exclamation",
                 title: TEXT_LED_ADDRESSING_NOT_CONFIGURED
             };
             tileObject.setIcon(icon);
@@ -607,7 +607,7 @@ function updateDeviceTileStates(tile, showErrorMessages = false) {
 
         if (!device.connection_status) {
             const icon = {
-                icon: "fa-duotone fa-solid fa-circle-exclamation fa-xl",
+                icon: "fa-duotone fa-solid fa-circle-exclamation",
                 title: TEXT_NOT_CONNECTED
             };
             tileObject.setIcon(icon);

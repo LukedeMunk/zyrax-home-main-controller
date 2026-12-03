@@ -67,7 +67,7 @@ export class LedstripTile extends Tile {
         } else if (this.size === TILE_SIZE_1X2) {
             this.#render1x2();
         } else if (this.size === TILE_SIZE_2X2) {
-            this.#render4x2();
+            this.#render2x2();
         }
 
         return this.tileElem;
@@ -110,21 +110,24 @@ export class LedstripTile extends Tile {
 
     /****************************************************************************/
     /*!
-     * @brief   Renders a 4x2 tile with brightness slider.
+     * @brief   Renders a 2x2 tile with brightness slider.
      */
     /****************************************************************************/
-    #render4x2() {
+    #render2x2() {
         const icons = [this.icon];
 
         if (!this.previewTile && this.tile?.type === TILE_TYPE_GROUP) {
             icons.push({ id: "groupSynchronizedIcon" + this.tile.group_id, icon: "", title: "" });
         }
 
-        this.tileElem.appendChild(this.#renderTitleElement(false));
-        this.tileElem.appendChild(this._renderSwitch(
+        this.tileElem.appendChild(this.#renderTitleElement());
+        this.tileElem.appendChild(this._renderIconsElement(icons));
+
+        const controls = document.createElement("div");
+        controls.className = "tile-brightness-controls";
+        controls.appendChild(this._renderSwitch(
             this.checkboxElementId, this.powerFunction, this.checkboxValue
         ));
-        this.tileElem.appendChild(this._renderIconsElement(icons));
 
         if (this.previewTile || this.rangeOnchangeFunction !== undefined) {
             this.hasRangeInput = true;
@@ -134,8 +137,9 @@ export class LedstripTile extends Tile {
                 undefined, MAX_LEDSTRIP_BRIGHTNESS, this.rangeValue
             );
 
-            this.tileElem.appendChild(rangeElem);
+            controls.appendChild(rangeElem);
         }
+        this.tileElem.appendChild(controls);
     }
 
     /****************************************************************************/

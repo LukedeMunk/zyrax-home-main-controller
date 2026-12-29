@@ -17,23 +17,25 @@ APPLICATION_NAME="ZyraX_Home"
 SERVICE_USER="zyraxhome"
 INSTALL_MODE="update"
 
-case "${1:-}" in
-    "")
-        ;;
-    --fresh)
-        INSTALL_MODE="fresh"
-        ;;
-    --help|-h)
-        echo "Usage: sudo bash install.sh [--fresh]"
-        echo "  --fresh  Archive existing app data and install with new keys"
-        exit 0
-        ;;
-    *)
-        echo "Unknown option: $1" >&2
-        echo "Usage: sudo bash install.sh [--fresh]" >&2
-        exit 64
-        ;;
-esac
+HTTPS_OPTION=""
+for option in "$@"; do
+    case "$option" in
+        --fresh) INSTALL_MODE="fresh" ;;
+        --no-https) HTTPS_OPTION=0 ;;
+        --https) HTTPS_OPTION=1 ;;
+        --help|-h)
+            echo "Usage: sudo bash install.sh [--fresh] [--https | --no-https]"
+            echo "  --fresh     Archive existing app data and install with new keys"
+            echo "  --https     Enable HTTPS (default on first install)"
+            echo "  --no-https  Serve HTTP only on port 80"
+            exit 0
+            ;;
+        *)
+            echo "Unknown option: $option" >&2
+            exit 64
+            ;;
+    esac
+done
 
 SOURCE_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPLICATION_SOURCE_PATH="$SOURCE_ROOT/application"
@@ -59,12 +61,20 @@ if [ "${EUID}" -ne 0 ]; then
     exec sudo /bin/bash "$0" "$@"
 fi
 
+HTTPS_CONFIG="$SYSTEM_PATH/https.env"
+if [ -z "$HTTPS_OPTION" ] && grep -qx 'ZYRAX_HTTPS=0' "$HTTPS_CONFIG" 2>/dev/null; then
+    HTTPS_OPTION=0
+fi
+HTTPS_OPTION=${HTTPS_OPTION:-1}
+
 echo "ZyraX Home main controller installer initializing"
 
 required_files=(
     "$MAIN_FILE"
     "$MAIN_SERVICE_FILE"
     "$APPLICATION_SOURCE_PATH/services/nginx_configuration"
+    "$APPLICATION_SOURCE_PATH/services/nginx_http"
+    "$APPLICATION_SOURCE_PATH/services/nginx_locations"
     "$APPLICATION_SOURCE_PATH/static/images/favicon.ico"
     "$APPLICATION_SOURCE_PATH/static/images/apple-touch-icon.png"
     "$REQUIREMENTS_FILE"
@@ -214,48 +224,64 @@ for service in "${SERVICES[@]}"; do
 done
 
 echo "Configuring Nginx and local TLS"
-TLS_DIRECTORY="/etc/ssl/zyrax"
-TLS_KEY="$TLS_DIRECTORY/zyrax.key"
-TLS_CERT="$TLS_DIRECTORY/zyrax.crt"
-install -d -o root -g root -m 755 "$TLS_DIRECTORY"
+if [ "$HTTPS_OPTION" = 1 ]; then
+    scheme=https
+    nginx_site=nginx_configuration
+    TLS_DIRECTORY="/etc/ssl/zyrax"
+    TLS_KEY="$TLS_DIRECTORY/zyrax.key"
+    TLS_CERT="$TLS_DIRECTORY/zyrax.crt"
+    install -d -o root -g root -m 755 "$TLS_DIRECTORY"
 
-(
-    umask 077
-    tls_staging="$(mktemp -d "$TLS_DIRECTORY/.tls-XXXXXX")"
-    trap 'rm -f "$tls_staging/zyrax.key" "$tls_staging/zyrax.crt"; rmdir "$tls_staging"' EXIT
-    signing_key="$TLS_KEY"
-    if [ ! -s "$TLS_KEY" ]; then
-        signing_key="$tls_staging/zyrax.key"
-        openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$signing_key"
-    fi
-
-    if [ "$signing_key" != "$TLS_KEY" ] || \
-       ! openssl x509 -in "$TLS_CERT" -noout -checkend 2592000 >/dev/null 2>&1 || \
-       ! openssl x509 -in "$TLS_CERT" -noout -ext subjectAltName 2>/dev/null |
-           grep -Fq 'DNS:mastercontroller.home, DNS:mastercontroller.local, DNS:localhost'; then
-        echo "Issuing a self-signed certificate for mastercontroller.home"
-        openssl req -x509 -sha256 -days 365 -key "$signing_key" \
-            -out "$tls_staging/zyrax.crt" -subj "/CN=mastercontroller.home" \
-            -addext "subjectAltName=DNS:mastercontroller.home,DNS:mastercontroller.local,DNS:localhost" \
-            -addext "basicConstraints=critical,CA:FALSE" \
-            -addext "extendedKeyUsage=serverAuth"
-        if [ "$signing_key" != "$TLS_KEY" ]; then
-            mv -f "$signing_key" "$TLS_KEY"
+    (
+        umask 077
+        tls_staging="$(mktemp -d "$TLS_DIRECTORY/.tls-XXXXXX")"
+        trap 'rm -f "$tls_staging/zyrax.key" "$tls_staging/zyrax.crt"; rmdir "$tls_staging"' EXIT
+        signing_key="$TLS_KEY"
+        if [ ! -s "$TLS_KEY" ]; then
+            signing_key="$tls_staging/zyrax.key"
+            openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$signing_key"
         fi
-        chmod 644 "$tls_staging/zyrax.crt"
-        mv -f "$tls_staging/zyrax.crt" "$TLS_CERT"
-    fi
-)
 
-chown root:root "$TLS_KEY" "$TLS_CERT"
-chmod 600 "$TLS_KEY"
-chmod 644 "$TLS_CERT"
+        if [ "$signing_key" != "$TLS_KEY" ] || \
+           ! openssl x509 -in "$TLS_CERT" -noout -checkend 2592000 >/dev/null 2>&1 || \
+           ! openssl x509 -in "$TLS_CERT" -noout -ext subjectAltName 2>/dev/null |
+               grep -Fq 'DNS:zyraxcontroller.home, DNS:zyraxcontroller.local, DNS:zyraxcontroller, DNS:localhost'; then
+            echo "Issuing a self-signed certificate for zyraxcontroller.home"
+            openssl req -x509 -sha256 -days 365 -key "$signing_key" \
+                -out "$tls_staging/zyrax.crt" -subj "/CN=zyraxcontroller.home" \
+                -addext "subjectAltName=DNS:zyraxcontroller.home,DNS:zyraxcontroller.local,DNS:zyraxcontroller,DNS:localhost" \
+                -addext "basicConstraints=critical,CA:FALSE" \
+                -addext "extendedKeyUsage=serverAuth"
+            if [ "$signing_key" != "$TLS_KEY" ]; then
+                mv -f "$signing_key" "$TLS_KEY"
+            fi
+            chmod 644 "$tls_staging/zyrax.crt"
+            mv -f "$tls_staging/zyrax.crt" "$TLS_CERT"
+        fi
+    )
 
-install -o root -g root -m 644 "$INSTALL_PATH/services/nginx_configuration" \
+    chown root:root "$TLS_KEY" "$TLS_CERT"
+    chmod 600 "$TLS_KEY"
+    chmod 644 "$TLS_CERT"
+else
+    scheme=http
+    nginx_site=nginx_http
+fi
+
+install -o root -g root -m 644 "$INSTALL_PATH/services/$nginx_site" \
     /etc/nginx/sites-available/zyrax
 ln -sfn /etc/nginx/sites-available/zyrax /etc/nginx/sites-enabled/zyrax
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
+printf 'ZYRAX_HTTPS=%s\n' "$HTTPS_OPTION" > "$HTTPS_CONFIG"
+
+current_hostname="$(hostname -s)"
+case "$current_hostname" in
+    mastercontroller|raspberrypi)
+        hostnamectl set-hostname zyraxcontroller
+        sed -i -E "/^127[.]0[.]1[.]1[[:space:]]/s/\b${current_hostname}\b/zyraxcontroller/g" /etc/hosts
+        ;;
+esac
 
 echo "Validating installed Python sources"
 "$VENV_PATH/bin/python3" -m compileall -q "$INSTALL_PATH"
@@ -271,4 +297,4 @@ else
     systemctl start nginx
 fi
 
-echo "Installation complete. Access the app at https://mastercontroller.home/"
+echo "Installation complete. Access the app at $scheme://zyraxcontroller.home/"

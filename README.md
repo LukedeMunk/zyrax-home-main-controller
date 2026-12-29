@@ -115,7 +115,7 @@ Register an RF-capable hub on the Devices page to receive RF sensor signals.
 
 1. Flash the [Raspi OS Lite (64-bit)](https://www.raspberrypi.com/software/) image on the SD card (with the imager):
     - Configure OS:
-        * Hostname: `mastercontroller`
+        * Hostname: `zyraxcontroller`
         * Username: `zyraxhome`
         * Password: Use a strong password (At least one upper case character, one lowercase character, one number and one symbol. At least 8 characters long.)
         * Using Wifi:
@@ -123,7 +123,7 @@ Register an RF-capable hub on the Devices page to receive RF sensor signals.
             * Password: Password of that network (To connect to a hidden WiFi network after flashing, use `sudo raspi-config nonint do_wifi_ssid_passphrase "SSID" "PASSWORD" 1`)
         * Enable SSH.
 2. Boot Raspberry Pi and [connect with ssh](https://www.putty.org/).
-    - Use `mastercontroller.home`
+    - Use `zyraxcontroller.home`
     - Or to find IP:
         * Connect to a monitor with HDMI, login and then: `ifconfig`
         * Install [Advanced IP scanner](https://www.advanced-ip-scanner.com/en/) and do a network scan. Make sure to use the right IP range.
@@ -134,13 +134,26 @@ Register an RF-capable hub on the Devices page to receive RF sensor signals.
 2. Run `install.sh`:
     - `sudo bash install.sh`
     - Unexpected end of file error? -> `sudo dos2unix install.sh`
-3. Navigate to [https://mastercontroller.home/](https://mastercontroller.home/).
+3. Navigate to [https://zyraxcontroller.home/](https://zyraxcontroller.home/).
 4. (Optional) To configure the weather API, check [Visual Crossing website](https://github.com/LukedeMunk/zyrax-home-main-controller/releases).
 5. (Optional) To configure the Telegram alarm messages, check the [Telegram](https://core.telegram.org/bots/api) documentation.
 
-Nginx redirects HTTP to `https://mastercontroller.home/`. The installer generates a private key on the Pi and stores it at `/etc/ssl/zyrax/zyrax.key`. It reuses the key on updates and reissues the self-signed certificate when it lacks the configured DNS names or expires within 30 days.
+The installer renames a Pi called `raspberrypi` or `mastercontroller` to `zyraxcontroller` and preserves custom hostnames. Make sure your router or local DNS resolves `zyraxcontroller.home` to the Pi. On networks with mDNS you can also open `https://zyraxcontroller.local/`.
 
-Browsers will warn until they trust the certificate. Copy the public certificate `/etc/ssl/zyrax/zyrax.crt` from the Pi over SSH and trust it for this site in your browser or operating system. Keep the private key on the Pi. After certificate renewal, update the trusted certificate on clients that pinned the previous one. For example, to verify HTTPS with curl using the copied certificate, run `curl --cacert zyrax.crt -I https://mastercontroller.home/`.
+#### Switch between HTTPS and HTTP
+
+HTTPS is enabled by default. Run either command from the release directory to change an existing installation or choose a mode during installation. Updates remember the choice in `/etc/ZyraX_Home/https.env`.
+
+| Command | Controller URL |
+| --- | --- |
+| `sudo bash install.sh --no-https` | `http://zyraxcontroller.home/` |
+| `sudo bash install.sh --https` | `https://zyraxcontroller.home/` |
+
+HTTP mode serves the app on port 80 only. Login details and session cookies travel unencrypted. Use it only on a trusted network. Clear site data if your browser remembers an old redirect or secure cookie. For the hub, set `MASTER_SERVER_ADDRESS` in `ZyraX_Home_Hub/Configuration.h` to the matching URL without a trailing slash and rebuild the firmware.
+
+In HTTPS mode, Nginx redirects HTTP to `https://zyraxcontroller.home/`. The installer generates a private key on the Pi and stores it at `/etc/ssl/zyrax/zyrax.key`. It reuses the key on updates and reissues the self-signed certificate when it lacks the configured DNS names or expires within 30 days.
+
+Browsers will warn until they trust the certificate. Copy the public certificate `/etc/ssl/zyrax/zyrax.crt` from the Pi over SSH and trust it for this site in your browser or operating system. Keep the private key on the Pi. After certificate renewal, update the trusted certificate on clients that pinned the previous one. For example, to verify HTTPS with curl using the copied certificate, run `curl --cacert zyrax.crt -I https://zyraxcontroller.home/`.
 
 > Note: Running into problems? Go to **8. Throubleshooting**.
 

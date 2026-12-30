@@ -9,13 +9,13 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from flask import Blueprint, request, session
-import configuration as c
-from DeviceManager import DeviceManager
-import database_utility as db_util
-from automation import Event, EventType
+from flask import Blueprint, request, session                                   #Import Flask for webhosting
+import configuration as c                                                       #Import application configuration variables
+from DeviceManager import DeviceManager                                         #Import device manager
+import database_utility as db_util                                              #Import database operations
+from automation import Event, EventType                                         #Import automation execution and event handling
 
-from utilities.response import generate_json_http_response
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 dm = DeviceManager()
 automation_bp = Blueprint("automation_blueprints", __name__)
@@ -228,7 +228,7 @@ def generate_automation_dict_from_request(request_data):
 #
 #   @brief  Checks whether an automation request contains a valid definition.
 #   @param  request_data   Automation request dictionary
-#   @return                Whether the request is valid
+#   @return              Whether the request is valid
 #
 ################################################################################
 def is_valid_automation_request(request_data):

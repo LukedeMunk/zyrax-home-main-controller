@@ -20,7 +20,7 @@ from zxcvbn import zxcvbn                                                       
 
 from server_manager import *                                                    #For database manipulation
 
-from . import database_core as core
+from . import database_core as core                                             #Import database core helpers
 
 
 #region Alarm functionality
@@ -73,7 +73,7 @@ def update_alarm_deactivation_device(device_id, device_dict):
         if not success:
             return (success, error)
         
-        logi("Updated deactivation device [" + str(deactivation_device.name) + "]")
+        logi(c.VAR_TEXT_DEACTIVATION_UPDATED.format(str(deactivation_device.name)))
 
     return (True)
 
@@ -94,7 +94,7 @@ def delete_alarm_deactivation_device(device_id):
         if not success:
             return (success, error)
         
-        logi("Deleted alarm deactivation device")
+        logi(c.TEXT_DEACTIVATION_DELETED)
 
     return (True)
 
@@ -120,7 +120,7 @@ def add_alarm_trigger_device(device_id):
         if not success:
             return (success, error)
         
-        logi("Added alarm trigger device")
+        logi(c.TEXT_ALARM_TRIGGER_ADDED)
         
     return (True)
 
@@ -141,7 +141,7 @@ def delete_alarm_trigger_device(device_id):
         if not success:
             return (success, error)
         
-        logi("Deleted alarm trigger device")
+        logi(c.TEXT_ALARM_TRIGGER_DELETED)
         
     return (True)
 
@@ -173,7 +173,7 @@ def update_alarm(config_dict):
         if not success:
             return (success, error)
 
-        logi("Updated alarm")
+        logi(c.TEXT_ALARM_UPDATED)
         
     return (True)
 

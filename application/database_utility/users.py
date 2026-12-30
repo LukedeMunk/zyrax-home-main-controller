@@ -23,7 +23,7 @@ import uuid                                                                     
 
 from server_manager import *                                                    #For database manipulation
 
-from . import database_core as core
+from . import database_core as core                                             #Import database core helpers
 
 password_hasher = PasswordHasher(hash_len=128, salt_len=128)                    #To hash and verify passwords, total length: 256
 
@@ -33,7 +33,7 @@ password_hasher = PasswordHasher(hash_len=128, salt_len=128)                    
 #
 #   @brief  Adds a account to the database.
 #   @param  data_dict           User dictionary
-#   @return                     Tupel with success bool and error string
+#   @return                   Tupel with success bool and error string
 #
 ################################################################################
 def add_account(data_dict):
@@ -66,7 +66,7 @@ def add_account(data_dict):
 #   @brief  Updates a account based on a dictionary with provided items.
 #   @param  id                  ID of the account to update
 #   @param  data_dict           Dictionary with new data
-#   @return                     Tupel with success bool and error string
+#   @return                   Tupel with success bool and error string
 #
 ################################################################################
 def update_account(id, data_dict):
@@ -98,7 +98,7 @@ def update_account(id, data_dict):
 #
 #   @brief  Deletes a account from the database.
 #   @param  id                  ID of the account to delete
-#   @return                     Tupel with success bool and error string
+#   @return                   Tupel with success bool and error string
 #
 ################################################################################
 def delete_account(id):
@@ -112,7 +112,7 @@ def delete_account(id):
 #   @param  id                  ID of the user to update password
 #   @param  password            New password of the user
 #   @param  current_password    Current password of the user
-#   @return                     Tupel with success bool and error string
+#   @return                   Tupel with success bool and error string
 #
 ################################################################################
 def update_account_password(id, password, current_password=None):
@@ -154,7 +154,7 @@ def update_account_password(id, password, current_password=None):
 #
 #   @brief  Resets the password to the default one of the specified account.
 #   @param  id                  ID of the account to reset password
-#   @return                     True if success, otherwise false
+#   @return                   True if success, otherwise false
 #
 ################################################################################
 def reset_account_password(id):
@@ -175,7 +175,7 @@ def reset_account_password(id):
 #   @brief  Checks account credentials.
 #   @param  email               The email of the account
 #   @param  password            The password of the account
-#   @return                     Tupel with success bool and error string or
+#   @return                   Tupel with success bool and error string or
 #                               account
 #
 ################################################################################
@@ -217,7 +217,7 @@ def account_login(email, password):
 ################################################################################
 #
 #   @brief  Returns all users.
-#   @return                     List of dictionaries of the users
+#   @return                   List of dictionaries of the users
 #
 ################################################################################
 def get_accounts():
@@ -239,7 +239,7 @@ def get_accounts():
 #   @brief  Returns a user dictionary based on the ID or email.
 #   @param  id                  ID of the user
 #   @param  email               Email of the user
-#   @return                     Dictionary of the specified user
+#   @return                   Dictionary of the specified user
 #
 ################################################################################
 def get_account(id):
@@ -263,7 +263,7 @@ def get_account(id):
 #
 #   @brief  Adds a profile to the database.
 #   @param  data_dict           User dictionary
-#   @return                     Tupel with success bool and error string
+#   @return                   Tupel with success bool and error string
 #
 ################################################################################
 def add_profile(data_dict):
@@ -294,7 +294,7 @@ def add_profile(data_dict):
 #   @brief  Updates a profile based on a dictionary with provided items.
 #   @param  id                  ID of the profile to update
 #   @param  data_dict           Dictionary with new data
-#   @return                     Tupel with success bool and error string
+#   @return                   Tupel with success bool and error string
 #
 ################################################################################
 def update_profile(id, data_dict):
@@ -336,7 +336,7 @@ def update_profile(id, data_dict):
 #
 #   @brief  Deletes a profile from the database.
 #   @param  id                  ID of the profile to delete
-#   @return                     Tupel with success bool and error string
+#   @return                   Tupel with success bool and error string
 #
 ################################################################################
 def delete_profile(id):
@@ -364,7 +364,7 @@ def delete_profile(id):
 ################################################################################
 #
 #   @brief  Returns all users.
-#   @return                     List of dictionaries of the users
+#   @return                   List of dictionaries of the users
 #
 ################################################################################
 def get_profiles(account_id):
@@ -381,7 +381,7 @@ def get_profiles(account_id):
 #   @brief  Returns a user dictionary based on the ID or email.
 #   @param  id                  ID of the user
 #   @param  email               Email of the user
-#   @return                     Dictionary of the specified user
+#   @return                   Dictionary of the specified user
 #
 ################################################################################
 def get_profile(id):

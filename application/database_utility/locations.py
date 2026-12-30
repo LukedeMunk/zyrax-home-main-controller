@@ -4,11 +4,11 @@
 #   Brief:  Database operations for device locations.
 #
 ################################################################################
-from server_manager import Location, app, db
-from . import database_core as core
+import configuration as c                                                       #Import application configuration variables
+from server_manager import Location, app, db                                    #Import Flask application and database resources
+from . import database_core as core                                             #Import database core helpers
 
-LOCATION_NOT_FOUND = "Location not found."
-LOCATION_ERRORS = {"unique constraint failed": "A location with this name already exists."}
+LOCATION_ERRORS = {"unique constraint failed": c.TEXT_LOCATION_DUPLICATE}
 
 ################################################################################
 #
@@ -43,7 +43,7 @@ def update_location(location_id, config_dict):
     with app.app_context():
         room = db.session.get(Location, location_id)
         if room is None:
-            return False, LOCATION_NOT_FOUND
+            return False, c.TEXT_LOCATION_MISSING
         for field in ("name", "icon"):
             if field in config_dict:
                 setattr(room, field, config_dict[field])
@@ -59,6 +59,6 @@ def delete_location(location_id):
     with app.app_context():
         room = db.session.get(Location, location_id)
         if room is None:
-            return False, LOCATION_NOT_FOUND
+            return False, c.TEXT_LOCATION_MISSING
         db.session.delete(room)
         return core.commit_with_handling()

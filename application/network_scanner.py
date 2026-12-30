@@ -9,10 +9,10 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from scapy.all import ARP, Ether, srp
+from scapy.all import ARP, Ether, srp                                           #For local network discovery
 import configuration as c                                                       #Import application configuration variables
 from logger import logi, logw, loge                                             #Import logging functions
-import socket
+import socket                                                                   #For network connections
 
 connected_devices = []
 
@@ -44,9 +44,9 @@ def get_connected_devices():
             "hostname": hostname
         })
 
-    print("IP" + " "*18+"Hostname")
+    print(c.TEXT_SCAN_COLUMNS)
     for device in connected_devices:
-        print("{:16}    {}".format(device["ip_address"], device["hostname"]))
+        print(c.VAR_TEXT_SCAN_ROW.format(device["ip_address"], device["hostname"]))
     
     return connected_devices
 

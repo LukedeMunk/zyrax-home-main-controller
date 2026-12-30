@@ -10,15 +10,15 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-import json
+import json                                                                     #For JSON encoding and decoding
 
-import configuration as c
-from automation.domain import Capability
-from server_manager import (
+import configuration as c                                                       #Import application configuration variables
+from automation.domain import Capability                                        #Import device capabilities and automation events
+from server_manager import (                                                    #Import Flask application and database resources
     app, db, HubCode, HubHost, Device, Entity, EntityHasCapability, Integration
 )
 
-from . import database_core as core
+from . import database_core as core                                             #Import database core helpers
 
 
 ################################################################################

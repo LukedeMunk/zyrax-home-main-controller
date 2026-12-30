@@ -74,14 +74,12 @@ export const TEXT_MAKE_1X2_TILE = "Make 1x2 tile";
 export const TEXT_MAKE_2X4_TILE = "Make 2x4 tile";
 export const TEXT_MAKE_4X2_TILE = "Make 4x2 tile";
 export const TEXT_MAKE_4X4_TILE = "Make 4x4 tile";
-export const TEXT_MARK_LOGS_READ = "Mark logs as read";
 export const TEXT_MESSAGE = "Message";
 export const TEXT_MODE = "Mode";
 export const TEXT_NAME = "Name";
 export const TEXT_NEW_DEACTIVATION_DEVICE = "New deactivation device";
 export const TEXT_NO_CRITICAL_SYMBOLS = "This field contains symbols that are not allowed";
 export const TEXT_NO_LOGS_FOUND = "No logs found";
-export const TEXT_NO_SD_CARD_INSERTED = "There is no SD card present in the ledstrip controller, logging and OTA updates are not available.";
 export const TEXT_NOT_CONNECTED = "Not connected";
 export const TEXT_NOTE = "Note";
 export const TEXT_NOW = "Now";
@@ -100,13 +98,12 @@ export const TEXT_SERVER_ERROR = "Server error";
 export const TEXT_START_ADDRESS = "Start address";
 export const TEXT_START_ADDRESS_TO_LOW = "Start adress too low";
 export const TEXT_SUCCESS = "Success";
-export const TEXT_SYSTEM_UPDATING = "System update is being executed, please wait...";
+export const TEXT_SYSTEM_UPDATING = "Updating LED strip firmware…";
 export const TEXT_TIME = "Time";
 export const TEXT_TRIGGER_LOGS = "Trigger logs";
 export const TEXT_NO_RF_HUB_AVAILABLE = "No connected hub is reporting an available RF receiver.";
 export const TEXT_LOGIN = "Login";
 export const TEXT_TYPE = "Type";
-export const TEXT_UPDATE_SUCCESSFULL = "Update successful";
 export const TEXT_UPLOAD_SUCCESSFULL = "Upload successful, now installing firmware";
 export const TEXT_UPLOADING_OTA_FILES = "Uploading OTA files, please don't close this page.";
 export const TEXT_USE_GRADIENT = "Use gradient";
@@ -130,7 +127,6 @@ export const TEXT_Q_ARE_YOU_SURE = "Are you sure?";
 export const TEXT_Q_DEACTIVATE_ALARM = "The alarm is activated. Deactivate alarm?";
 export const TEXT_Q_DELETE_APPLICATION_CONFIGURATION = "Do you want to reset the application configuration? This cannot be undone";
 export const TEXT_Q_DELETE_AUTOMATION = "Are you sure to delete this automation?";
-export const TEXT_Q_VERSION_OBSOLETE_UPLOAD_WARNING = "This version is obsolete! Are you sure that you want to upload this version?";
 export const TEXT_Q_DELETE_DASHBOARD = "Do you want to delete this dashboard?";
 export const TEXT_ALARM = "Alarm";
 export const TEXT_AUTO_ARM_ENABLED = "Auto-arm enabled";
@@ -467,4 +463,29 @@ export function VAR_TEXT_AUTOMATION_WAIT_SUMMARY(index, duration) {
 }
 export function VAR_TEXT_TEXT_PASSWORD_UPDATED_WARNING(warning) {
     return "Password successfully updated, but " + warning;
+}
+export const TEXT_OTA_COMPLETE = "Firmware update complete";
+export const TEXT_OTA_RETRY = "Retry failed LED strips";
+export const TEXT_OTA_FAILED = "Failed devices";
+export const TEXT_OTA_INVALID = "Unable to retrieve firmware update progress.";
+
+export const TEXT_FIRMWARE_UPDATES = "Firmware updates";
+export const TEXT_MASTER_VERSION = "Current main controller version";
+export const TEXT_LED_FIRMWARE = "LED strip firmware update";
+export const TEXT_INSTALL_FIRMWARE = "Upload and install firmware package";
+
+/****************************************************************************/
+/*!
+ * @brief   Formats the current batch counts and device names for plain text.
+ * @param   state                   Verified progress response.
+ * @returns Localized update summary.
+ */
+/****************************************************************************/
+export function VAR_TEXT_OTA_SUMMARY(state) {
+    const { version, progress, successful, failed, active, waiting, failed_devices } = state;
+    const counts = `${successful} successful, ${failed} failed, ${active} active, ${waiting} waiting`;
+    const failures = failed_devices.map(device => `${device.name} (#${device.id})`);
+    const details = failures.length ? ` · ${TEXT_OTA_FAILED} — ${failures.join(", ")}` : "";
+
+    return `${version} · ${progress}% · ${counts}${details}`;
 }

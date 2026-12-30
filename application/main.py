@@ -14,11 +14,11 @@ from flask import request, render_template                                      
 import configuration as c                                                       #Import application configuration variables
 from logger import logi, logw, loge                                             #Import logging functions
 from DeviceManager import DeviceManager                                         #Import device manager
-import server_manager as sm
+import server_manager as sm                                                     #Import Flask application and database resources
 from apscheduler.schedulers.background import BackgroundScheduler               #For scheduled controller tasks
 import database_utility as db_util                                              #Import utility for database functionality
-from routes.template_blueprints import initial_setup
-from werkzeug.middleware.proxy_fix import ProxyFix
+from routes.template_blueprints import initial_setup                            #Import template routes
+from werkzeug.middleware.proxy_fix import ProxyFix                              #For trusted reverse proxy headers
 
 from threading import Thread                                                    #For threading
 import os                                                                       #For file handling
@@ -76,7 +76,7 @@ if __name__ == "__main__":
     
     if behind_nginx:
         sm.app.wsgi_app = ProxyFix(sm.app.wsgi_app, x_for=1, x_proto=1)
-        sm.app.config["SESSION_COOKIE_SECURE"] = True
+        sm.app.config["SESSION_COOKIE_SECURE"] = os.environ.get("ZYRAX_HTTPS") != "0"
 
     with sm.app.app_context():
         accounts_in_database = len(db_util.get_accounts())
@@ -84,13 +84,14 @@ if __name__ == "__main__":
     configuration_mode = accounts_in_database == 0
 
     if len(db_util.get_devices()) == 0:
-        from populate_db import *
+        from populate_db import *                                               #Import the initial database records
         with sm.app.app_context():
             populate_database()
-        logi("Populated database, restarting now")
+        logi(c.TEXT_DB_POPULATED)
         exit(0)
 
     if configuration_mode:
+        dm.load_devices()
         logi(c.TEXT_SERVER_STARTED_IN_CONFIGURATION_MODE)
     else:
 

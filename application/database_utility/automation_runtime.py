@@ -10,13 +10,13 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from datetime import datetime
-import json
+from datetime import datetime                                                   #For timestamps and time calculations
+import json                                                                     #For JSON encoding and decoding
 
-import configuration as c
-from server_manager import *
+import configuration as c                                                       #Import application configuration variables
+from server_manager import *                                                    #Import Flask application and database resources
 
-from . import database_core as core
+from . import database_core as core                                             #Import database core helpers
 
 
 ################################################################################

@@ -15,8 +15,8 @@ from DeviceManager import DeviceManager                                         
 import database_utility as db_util                                              #Import utility for database functionality
 
 from logger import logi, logw, loge                                             #Import logging functions
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 dm = DeviceManager()
 dashboard_bp = Blueprint("dashboard_blueprints", __name__)

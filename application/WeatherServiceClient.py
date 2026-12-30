@@ -10,11 +10,11 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-import requests
+import requests                                                                 #For communication over HTTP
 from logger import logi, logw, loge                                             #Import logging functions
-import os
-from datetime import datetime
-import json
+import os                                                                       #For filesystem and environment access
+from datetime import datetime                                                   #For timestamps and time calculations
+import json                                                                     #For JSON encoding and decoding
 import requests                                                                 #Import request library to do API requests
 import configuration as c                                                       #Import application configuration variables
 
@@ -275,8 +275,8 @@ class WeatherServiceClient:
     ################################################################################
     def _update_weather_forecast(self):
         if self.service_state != SERVICE_STATE_RUNNING:
-            logw("Not updating weather forecast, service unavailable")
-            return (False, "Service unavailable")
+            logw(c.TEXT_WEATHER_UPDATE_UNAVAILABLE)
+            return (False, c.TEXT_SERVICE_STATE_UNAVAILABLE)
         
         url = self.base_url + "/update_weather_forecast"
         response = requests.post(url, headers=self.api_key_header)

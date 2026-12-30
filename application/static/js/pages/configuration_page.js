@@ -2,7 +2,7 @@
 /*
  * File:    configuration_page.js
  * Author:  Luke de Munk
- * Version: 0.100.0
+ * Version: 0.10.0
  *
  * Brief:   Page controller for configuration.
  *
@@ -12,16 +12,18 @@
 /****************************************************************************/
 
 import {
-    API_URL_GET_OTA_PROGRESS, API_URL_MARK_LOGS_READ, API_URL_RESET_CONFIGURATION
+    API_URL_GET_OTA_PROGRESS, API_URL_RETRY_OTA, API_URL_RESET_CONFIGURATION
 } from "../domain/endpoints.js";
 import {
-    TEXT_API_KEYS, TEXT_APPLICATION_CONFIGURATION_RESETTED_SUCCESSFULLY, TEXT_CANCEL, TEXT_CONTINUE,
+    TEXT_API_KEYS, TEXT_APPLICATION_CONFIGURATION_RESETTED_SUCCESSFULLY, TEXT_CANCEL,
     TEXT_DATE, TEXT_DELETE, TEXT_ERROR, TEXT_FATAL_ERROR, TEXT_FILES_INVALID,
     TEXT_FIRMWARE_FILENAME_INVALID, TEXT_FIRMWARE_FILE_NOT_SUPPORTED, TEXT_LOGS_FROM_MASTER,
-    TEXT_MARK_LOGS_READ, TEXT_MESSAGE, TEXT_NOTE, TEXT_NO_FILE_SELECTED, TEXT_NO_LOGS_FOUND,
+    TEXT_MESSAGE, TEXT_NOTE, TEXT_NO_FILE_SELECTED, TEXT_NO_LOGS_FOUND,
     TEXT_Q_ARE_YOU_SURE, TEXT_Q_DELETE_APPLICATION_CONFIGURATION,
-    TEXT_Q_VERSION_OBSOLETE_UPLOAD_WARNING, TEXT_SUCCESS, TEXT_SYSTEM_UPDATING, TEXT_TIME,
-    TEXT_TYPE, TEXT_UPDATE_SUCCESSFULL, TEXT_UPLOADING_OTA_FILES, TEXT_UPLOAD_SUCCESSFULL,
+    TEXT_SUCCESS, TEXT_SYSTEM_UPDATING, TEXT_TIME,
+    TEXT_TYPE, TEXT_OTA_COMPLETE, TEXT_OTA_RETRY, VAR_TEXT_OTA_SUMMARY, TEXT_OTA_INVALID,
+    TEXT_UPLOADING_OTA_FILES, TEXT_UPLOAD_SUCCESSFULL, TEXT_FIRMWARE_UPDATES, TEXT_MASTER_VERSION,
+    TEXT_LED_FIRMWARE, TEXT_INSTALL_FIRMWARE,
     TEXT_WARNING, TEXT_WELCOME, TEXT_WELCOME_TO_THE_CONFIGURATION_PAGE
 } from "../domain/language_pack_english.js";
 import { mountPage, readPageData } from "../core/page.js";
@@ -33,9 +35,6 @@ import { LoadingBannerManager, Overlay, StandardTable } from "../../vendor/templ
 const { http, banners, popup, components, signal } = mountPage("configuration");
 const settings = readPageData();
 const { logs } = settings;
-const version = document.getElementById("shellData").dataset.version;
-const markLogsBtnElem = document.getElementById("markLogsBtn");
-const otaPackageFileUploadElem = document.getElementById("otaPackageFileUpload");
 const logTypes = [TEXT_NOTE, TEXT_WARNING, TEXT_ERROR, TEXT_FATAL_ERROR];
 const logTable = new StandardTable(document.getElementById("logTableContainer"), {
     title: TEXT_LOGS_FROM_MASTER,
@@ -53,10 +52,30 @@ const progress = new LoadingBannerManager(document.querySelector('[data-ref="fir
 const overlay = new Overlay(document.querySelector('[data-ref="firmware-overlay"]'), {
     fullPage: true
 }).mount();
-
 components.push(progress, overlay, logTable);
-document.getElementById("currentLedstripFirmwareVersionField").textContent = version;
+const version = document.getElementById("shellData").dataset.version;
+
+//#region Elements
+const otaPackageFileUploadElem = document.getElementById("otaPackageFileUpload");
+const chooseFirmwareElem = document.getElementById("chooseFirmware");
+const retryOtaElem = document.getElementById("retryOta");
+const otaSummaryElem = document.getElementById("otaSummary");
+
+document.getElementById("firmwareHeading").textContent = TEXT_FIRMWARE_UPDATES;
+document.getElementById("currentVersionTitle").textContent = TEXT_MASTER_VERSION;
+document.getElementById("ledFirmwareHeading").textContent = TEXT_LED_FIRMWARE;
+document.getElementById("uploadOtaPackageBtnTitle").textContent = TEXT_INSTALL_FIRMWARE;
+document.getElementById("currentMasterVersionField").textContent = version;
 document.getElementById("modulesTitle").textContent = TEXT_API_KEYS;
+retryOtaElem.textContent = TEXT_OTA_RETRY;
+
+retryOtaElem.addEventListener("click", () => trackFirmware("retry"), { signal });
+document.getElementById("resetToFactoryConfigurationBtn").addEventListener("click", resetSettings, { signal });
+otaPackageFileUploadElem.addEventListener("change", uploadFirmware, { signal });
+
+chooseFirmwareElem.addEventListener("click", () => otaPackageFileUploadElem.click(), { signal });
+//#endregion Elements
+
 mountModuleSettings(document, { http, signal, banners }, settings);
 
 for (const [field, next] of [
@@ -65,7 +84,6 @@ for (const [field, next] of [
     /****************************************************************************/
     /*!
      * @brief   Commits a field and advances focus when Enter is pressed.
-     * @param   event                   Event reported by the bound control.
      */
     /****************************************************************************/
     document.getElementById(field).addEventListener("keydown", event => {
@@ -76,12 +94,9 @@ for (const [field, next] of [
     }, { signal });
 }
 
-document.getElementById("resetToFactoryConfigurationBtn")
-    .addEventListener("click", resetSettings, { signal });
-otaPackageFileUploadElem.addEventListener("change", uploadFirmware, { signal });
-markLogsBtnElem.textContent = TEXT_MARK_LOGS_READ;
-markLogsBtnElem.hidden = logs.length === 0;
-markLogsBtnElem.addEventListener("click", markLogsRead, { signal });
+
+trackFirmware("resume");
+
 if (new URLSearchParams(location.search).has("show_welcome_message")) {
     banners.show({
         title: TEXT_WELCOME,
@@ -120,21 +135,6 @@ async function resetSettings() {
 
 /****************************************************************************/
 /*!
- * @brief   Marks controller logs as read and updates the displayed table.
- */
-/****************************************************************************/
-async function markLogsRead() {
-    try {
-        await submitForm(http, API_URL_MARK_LOGS_READ, {}, signal);
-        logTable.update({ rows: [] });
-        markLogsBtnElem.hidden = true;
-    } catch (error) {
-        reportError(error);
-    }
-}
-
-/****************************************************************************/
-/*!
  * @brief   Displays a controller error unless the page has been disposed.
  * @param   error                   Failure to display.
  */
@@ -151,6 +151,7 @@ function reportError(error) {
 async function uploadFirmware() {
     const files = Array.from(otaPackageFileUploadElem.files);
     otaPackageFileUploadElem.value = "";
+
     if (files.length !== 1) {
         banners.show({
             title: TEXT_WARNING,
@@ -175,42 +176,95 @@ async function uploadFirmware() {
         return;
     }
 
-    const current = version.replace(/^v/, "").split(/[._]/).map(Number);
-    const difference =
-        match.slice(1).map((part, i) => Number(part) - current[i]).find(value => value !== 0);
-    if (difference < 0 && !(await popup.confirm({
-        title: TEXT_Q_ARE_YOU_SURE,
-        message: TEXT_Q_VERSION_OBSOLETE_UPLOAD_WARNING,
-        confirmLabel: TEXT_CONTINUE,
-        cancelLabel: TEXT_CANCEL,
-        type: "warning"
-    }))) return;
+    await trackFirmware("upload", file);
+}
 
-    const task = progress.show({ message: TEXT_UPLOADING_OTA_FILES, progress: 0 });
+/****************************************************************************/
+/*!
+ * @brief   Displays the current batch, including failures after a page reload.
+ * @param   state                   Current batch progress.
+ * @returns Completion percentage.
+ */
+/****************************************************************************/
+function displayProgress(state) {
+    if (!Number.isInteger(state?.progress) || typeof state.finished !== "boolean"
+        || !Array.isArray(state.failed_devices) || state.progress < 0 || state.progress > 100
+        || ![state.total, state.successful, state.failed, state.active, state.waiting]
+            .every(count => Number.isInteger(count) && count >= 0)
+        || state.finished !== (state.active + state.waiting === 0)) {
+        throw new Error(TEXT_OTA_INVALID);
+    }
+
+    otaSummaryElem.textContent = state.total ? VAR_TEXT_OTA_SUMMARY(state) : "";
+    retryOtaElem.hidden = !state.finished || !state.failed;
+    return state.progress;
+}
+
+/****************************************************************************/
+/*!
+ * @brief   Starts or resumes monitoring without resubmitting an uncertain POST.
+ * @param   action                  Upload, retry or resume.
+ * @param   file                    Selected package for uploads.
+ */
+/****************************************************************************/
+async function trackFirmware(action, file) {
+    if (otaPackageFileUploadElem.disabled) return;
+
     otaPackageFileUploadElem.disabled = true;
-    overlay.show();
+    chooseFirmwareElem.disabled = true;
+    retryOtaElem.disabled = true;
+    let task;
 
     try {
-        await uploadOtaFile(file, signal, value => progress.updateTask(task, { progress: value }));
-        banners.show({ title: TEXT_SUCCESS, message: TEXT_UPLOAD_SUCCESSFULL, type: "success" });
-        progress.close(task);
-        await progress.poll(API_URL_GET_OTA_PROGRESS, {
+        if (action === "upload") {
+            overlay.show();
+            task = progress.show({ message: TEXT_UPLOADING_OTA_FILES, progress: 0 });
+
+            await uploadOtaFile(file, signal, value => {
+                progress.updateTask(task, { progress: value });
+            });
+
+            progress.close(task);
+            task = undefined;
+            overlay.hide();
+            banners.show({ title: TEXT_SUCCESS, message: TEXT_UPLOAD_SUCCESSFULL, type: "success" });
+        } else if (action === "retry") {
+            const timeout = AbortSignal.any([signal, AbortSignal.timeout(15000)]);
+            await submitForm(http, API_URL_RETRY_OTA, {}, timeout);
+        } else {
+            const state = await http.get(API_URL_GET_OTA_PROGRESS, {}, {
+                signal: AbortSignal.any([signal, AbortSignal.timeout(15000)])
+            });
+
+            displayProgress(state);
+
+            if (state.finished) return;
+        }
+
+        retryOtaElem.hidden = true;
+        const state = await progress.poll(API_URL_GET_OTA_PROGRESS, {
             message: TEXT_SYSTEM_UPDATING,
-            progress: state => state.progress,
-            isFinished: state => Number(state.progress) >= 100
+            fetchImpl: (url, options) => fetch(url, {
+                signal: AbortSignal.any([options.signal, signal, AbortSignal.timeout(15000)])
+            }),
+            progress: displayProgress,
+            isFinished: result => result.finished
         }).promise;
+
         if (!signal.aborted) banners.show({
-            title: TEXT_SUCCESS,
-            message: TEXT_UPDATE_SUCCESSFULL,
-            type: "success"
+            title: TEXT_OTA_COMPLETE,
+            message: otaSummaryElem.textContent,
+            type: state.failed ? "warning" : "success"
         });
     } catch (error) {
         reportError(error);
     } finally {
         if (!signal.aborted) {
-            progress.close(task);
+            if (task !== undefined) progress.close(task);
             overlay.hide();
             otaPackageFileUploadElem.disabled = false;
+            chooseFirmwareElem.disabled = false;
+            retryOtaElem.disabled = false;
         }
     }
 }
@@ -224,14 +278,17 @@ async function uploadFirmware() {
 function renderLogType(value) {
     const label = document.createElement("span");
     const severity = ["success", "warning", "error", "error"][value];
+
     if (severity) label.classList.add(severity);
     label.textContent = logTypes[value] ?? "";
+    
     return label;
 }
 
 /****************************************************************************/
 /*!
- * @brief   Highlights bracketed values without interpreting log messages as HTML.
+ * @brief   Highlights bracketed values without interpreting log messages as
+            HTML.
  * @param   message                 Controller log text.
  */
 /****************************************************************************/
@@ -246,5 +303,6 @@ function renderLogMessage(message) {
             fragment.append(part);
         }
     }
+
     return fragment;
 }

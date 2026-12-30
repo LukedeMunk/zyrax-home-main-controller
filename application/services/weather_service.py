@@ -9,18 +9,18 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-import asyncio
-import os
-from datetime import datetime
-import services_configuration as c
-import json
+import asyncio                                                                  #For asynchronous service tasks
+import os                                                                       #For filesystem and environment access
+from datetime import datetime                                                   #For timestamps and time calculations
+import services_configuration as c                                              #Import microservice configuration
+import json                                                                     #For JSON encoding and decoding
 import requests                                                                 #Import request library to do API requests
-from fastapi import FastAPI, Header
-from contextlib import asynccontextmanager
-import keyring
-from pydantic import BaseModel
-from fastapi import HTTPException
-import logging as l
+from fastapi import FastAPI, Header                                             #Import FastAPI web service components
+from contextlib import asynccontextmanager                                      #For resource lifecycle management
+import keyring                                                                  #For operating system credential storage
+from pydantic import BaseModel                                                  #For request data validation
+from fastapi import HTTPException                                               #Import FastAPI web service components
+import logging as l                                                             #For service logging
 
 # Configuratie
 l.basicConfig(level=l.INFO)
@@ -79,15 +79,15 @@ async def lifespan(app: FastAPI):
     microservice_api_key = keyring.get_password(c.APPLICATION_NAME, MICROSERVICE_KEY_NAME)
 
     if microservice_api_key is None:
-        l.error("No service API key")
+        l.error(c.language.TEXT_SERVICE_KEY_MISSING)
     
     if api_key is None:
-        l.error("No API key")
+        l.error(c.language.TEXT_API_KEY_MISSING)
 
     yield
     task.cancel()                                                               #Stop when shutdown
 
-app = FastAPI(title="Weather Microservice", lifespan=lifespan)
+app = FastAPI(title=c.language.TEXT_WEATHER_TITLE, lifespan=lifespan)
 
 #region Endpoints
 class LocationRequest(BaseModel):
@@ -211,10 +211,10 @@ def _convert_icon_to_fontawesome_icon(api_icon):
 ########################################################################
 def _update_weather_forecast():
     if weather_location is None:
-        l.warning("Not updating weather, waiting for weather location")
+        l.warning(c.language.TEXT_WEATHER_WAITING)
         return (False, SERVICE_STATE_INVALID_LOCATION)
     
-    l.info("Updating weather")
+    l.info(c.language.TEXT_WEATHER_UPDATING)
     now = datetime.now() # current date and time
     date_now = now.strftime("%m-%d-%Y")
     time_now = now.strftime("%H:%M:%S")

@@ -14,11 +14,11 @@ import configuration as c                                                       
 from DeviceManager import DeviceManager                                         #Import device manager
 import database_utility as db_util                                              #Import utility for database functionality
 from logger import logi, logw, loge, get_logs                                   #Import logging functions
-from WeatherServiceClient import WeatherServiceClient
+from WeatherServiceClient import WeatherServiceClient                           #Import the weather service client
 
 
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response, render_login_page
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response, render_login_page   #For building controller responses
 
 dm = DeviceManager()
 template_bp = Blueprint("template_blueprints", __name__)
@@ -35,7 +35,7 @@ weather_client = WeatherServiceClient(
 #   @param  error_message       Error message to show
 #   @param  note_message        Note message to show
 #   @param  warning_message     Warning message to show
-#   @return                     HTML file and parameters to load
+#   @return                   HTML file and parameters to load
 #
 ################################################################################
 @template_bp.route("/login", methods=["GET"])
@@ -52,7 +52,7 @@ def login_get(message=""):
 #   @param  error_message       Error message to show
 #   @param  note_message        Note message to show
 #   @param  warning_message     Warning message to show
-#   @return                     HTML file and parameters to load
+#   @return                   HTML file and parameters to load
 #
 ################################################################################
 @template_bp.route("/account", methods=["GET"])
@@ -75,7 +75,7 @@ def account_page():
 @template_bp.route("/", methods=["GET"])
 @minimum_role_required()
 def dashboard_page():
-    logi("[" + request.remote_addr + "] visited the website")
+    logi(c.VAR_TEXT_WEBSITE_VISIT.format(request.remote_addr))
 
     alarm = db_util.get_alarm()
     alarm["connected_deactivation_devices"] = dm.get_connected_alarm_deactivation_devices(alarm["deactivation_devices"])
@@ -117,7 +117,7 @@ def initial_setup():
 @template_bp.route("/configuration", methods=["GET"])
 @minimum_role_required()
 def configuration_page():
-    return render_template("configuration.html", title="Configuration",
+    return render_template("configuration.html", title=c.TEXT_CONFIGURATION,
                             CURRENT_APPLICATION_VERSION=c.CURRENT_APPLICATION_VERSION,
                             HUB_RF_RECEIVER_AVAILABLE=c.HUB_RF_RECEIVER_AVAILABLE,
                             alarm_activated=db_util.get_alarm()["activated"],
@@ -125,7 +125,6 @@ def configuration_page():
                             devices=dm.get_devices_dict(update_states=True),
                             unconfigured_devices=dm.get_unconfigured_devices(),
                             groups=dm.get_groups(),
-                            ota_files=dm.get_ledstrip_ota_versions(),
                             LEDSTRIP_SENSOR_MODELS=c.LEDSTRIP_SENSOR_MODELS,
                             DEVICE_CATEGORIES=c.DEVICE_CATEGORIES,
                             DEVICE_MODELS=c.DEVICE_MODELS,
@@ -146,7 +145,7 @@ def configuration_page():
 def configure_led_addressing_page():
     id = int(request.args.get("id"))
 
-    return render_template("configure_led_addressing.html", title="Configure LED addressing",
+    return render_template("configure_led_addressing.html", title=c.TEXT_CONFIGURE_ADDRESSING,
                             CURRENT_APPLICATION_VERSION=c.CURRENT_APPLICATION_VERSION,
                             HUB_RF_RECEIVER_AVAILABLE=c.HUB_RF_RECEIVER_AVAILABLE,
                             alarm_activated=db_util.get_alarm()["activated"],
@@ -164,7 +163,7 @@ def realtime_led_coloring_page():
     id = int(request.args.get("id"))
     dm.set_ledstrip_mode(id, c.LEDSTRIP_MODE_ID_DRAWING)
 
-    return render_template("realtime_led_coloring.html", title="Real-time LED coloring",
+    return render_template("realtime_led_coloring.html", title=c.TEXT_REALTIME_COLORING,
                             CURRENT_APPLICATION_VERSION=c.CURRENT_APPLICATION_VERSION,
                             HUB_RF_RECEIVER_AVAILABLE=c.HUB_RF_RECEIVER_AVAILABLE,
                             alarm_activated=db_util.get_alarm()["activated"],
@@ -202,7 +201,7 @@ def devices_page():
 @template_bp.route("/automations", methods=["GET"])
 @minimum_role_required()
 def automations_page():
-    return render_template("automations.html", title="Automations",
+    return render_template("automations.html", title=c.TEXT_AUTOMATIONS,
                             CURRENT_APPLICATION_VERSION=c.CURRENT_APPLICATION_VERSION,
                             HUB_RF_RECEIVER_AVAILABLE=c.HUB_RF_RECEIVER_AVAILABLE,
                             alarm_activated=db_util.get_alarm()["activated"],
@@ -223,7 +222,7 @@ def automations_page():
 @template_bp.route("/alarm", methods=["GET"])
 @minimum_role_required()
 def alarm_page():
-    return render_template("alarm.html", title="Alarm",
+    return render_template("alarm.html", title=c.TEXT_ALARM,
                             CURRENT_APPLICATION_VERSION=c.CURRENT_APPLICATION_VERSION,
                             HUB_RF_RECEIVER_AVAILABLE=c.HUB_RF_RECEIVER_AVAILABLE,
                             alarm_activated=db_util.get_alarm()["activated"],
@@ -240,7 +239,7 @@ def alarm_page():
 @template_bp.route("/control_rf_devices", methods=["GET"])
 @minimum_role_required()
 def control_rf_devices_page():
-    return render_template("rf_devices.html", title="Sensors",
+    return render_template("rf_devices.html", title=c.TEXT_SENSORS,
                             CURRENT_APPLICATION_VERSION=c.CURRENT_APPLICATION_VERSION,
                             HUB_RF_RECEIVER_AVAILABLE=c.HUB_RF_RECEIVER_AVAILABLE,
                             alarm_activated=db_util.get_alarm()["activated"],

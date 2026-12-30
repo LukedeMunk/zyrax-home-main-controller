@@ -10,7 +10,7 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-import requests
+import requests                                                                 #For communication over HTTP
 from logger import logi, logw, loge                                             #Import logging functions
 import configuration as c                                                       #Import application configuration variables
 
@@ -105,8 +105,8 @@ class TelegramServiceClient:
     ################################################################################
     def send_message(self, text: str):
         if self.service_state != SERVICE_STATE_RUNNING:
-            logw("Not sending Telegram message, service unavailable")
-            return (False, "Service unavailable")
+            logw(c.TEXT_TELEGRAM_SEND_UNAVAILABLE)
+            return (False, c.TEXT_SERVICE_STATE_UNAVAILABLE)
         
         url = self.base_url + "/send_message"
         payload = {"text": text}
@@ -131,7 +131,7 @@ class TelegramServiceClient:
             response = requests.post(url, headers=self.api_key_header)
         except:
             self.service_state = SERVICE_STATE_UNAVAILABLE
-            return (False, "Service unavailable")
+            return (False, c.TEXT_SERVICE_STATE_UNAVAILABLE)
         
         if response.status_code == HTTP_CODE_OK:
             self.service_state = SERVICE_STATE_RUNNING

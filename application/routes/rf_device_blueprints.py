@@ -15,8 +15,8 @@ from DeviceManager import DeviceManager                                         
 
 from logger import logi, logw, loge                                             #Import logging functions
 import ast                                                                      #For parsing JSON within HTTP parameters
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 dm = DeviceManager()
 rf_device_bp = Blueprint("rf_device_blueprints", __name__)

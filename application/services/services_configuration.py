@@ -9,12 +9,18 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
+import sys                                                                      #For the service module search path
 import os                                                                       #For file handling
 
 APPLICATION_NAME = "ZyraX_Home"
 
 #Paths config
 PATH = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))             #Current folder path
+# Uvicorn starts in the services directory. Share the controller language package.
+if PATH not in sys.path:
+    sys.path.append(PATH)
+import language_package_english as language                                     #Import English application messages
+
 WEATHER_FILENAME = "weather.json"                                               #File name of weather information
 DATA_DIRECTORY = "data"
 

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
 {% block component_styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/templates/css/ui_components/LoadingBannerManager.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/templates/css/ui_components/Overlay.css') }}">
 {% endblock %}
 
@@ -15,40 +16,39 @@
 <div class="container-form">
     <div class="base-container">
         <div id="logTableContainer"></div>
-        <button id="markLogsBtn" type="button" hidden></button>
     </div>
 </div>
 
 <div class="container-form">
     <div class="base-container">
-        <h3 style="margin-top: 0px;">Firmware updates</h3>
+        <h3 id="firmwareHeading" style="margin-top: 0px;"></h3>
         <table class="small-table">
             <tbody>
                 <tr>
                     <td style="border: 0px;">
-                        <p id="currentVersionTitle" class="p-button">Current main controller version:</p>
+                        <p id="currentVersionTitle" class="p-button"></p>
                     </td>
                     <td style="border: 0px;">
-                        <b id="currentLedstripFirmwareVersionField"></b>
+                        <b id="currentMasterVersionField"></b>
                     </td>
                 </tr>
             </tbody>
         </table>
 
         <fieldset>
-            <legend id="">LED strip firmware update</legend>
+            <legend id="ledFirmwareHeading"></legend>
 
             <div class="flex" style="text-align: center; flex-direction: column; gap: 0px;">
                 <div class="full-width">
-                    <input id="otaPackageFileUpload" type="file" multiple accept=".bin" data-action="addOtaPackage" style="display: none;">
-                    <label class="button label-button minimal-height-button" for="otaPackageFileUpload" style="margin: 10px auto; width: 220px;">
-                        <div style="margin: 10px;">
-                            <i class="fa-solid fa-upload margin-r-5px"></i>
-                            <p id="uploadOtaPackageBtnTitle" class="p-button">Upload and install firmware package</p>
-                        </div>
-                    </label>
+                    <input id="otaPackageFileUpload" type="file" accept=".bin" hidden>
+                    <button id="chooseFirmware" class="button minimal-height-button" type="button">
+                        <i class="fa-solid fa-upload margin-r-5px" aria-hidden="true"></i>
+                        <span id="uploadOtaPackageBtnTitle" class="p-button"></span>
+                    </button>
                 </div>
             </div>
+            <p id="otaSummary" role="status"></p>
+            <button type="button" class="button" id="retryOta" hidden></button>
         </fieldset>
     </div>
 </div>

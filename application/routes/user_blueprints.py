@@ -15,10 +15,10 @@ from logger import logi, logw, loge                                             
 
 import os                                                                       #For file handling
 import database_utility as db_util                                              #Import utility for database functionality
-from werkzeug.utils import secure_filename
-import uuid
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from werkzeug.utils import secure_filename                                      #For safe uploaded filenames
+import uuid                                                                     #For unique identifiers
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 user_bp = Blueprint("user_blueprints", __name__)
 

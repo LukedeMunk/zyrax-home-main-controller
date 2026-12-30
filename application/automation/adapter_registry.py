@@ -10,6 +10,7 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
+import language_package_english as language                                     #Import English application messages
 
 
 class AdapterRoutingError(ValueError):
@@ -37,7 +38,7 @@ class AdapterRegistry:
     ############################################################################
     def register(self, name, adapter):
         if name in self.adapters:
-            raise ValueError("Adapter already registered: " + name)
+            raise ValueError(language.VAR_TEXT_ADAPTER_EXISTS.format(name))
 
         for capability in set(adapter.get_capabilities()):
             self.capability_adapters.setdefault(capability, set()).add(name)
@@ -48,7 +49,7 @@ class AdapterRegistry:
     #
     #   @brief  Resolves the adapter for a command target and capability.
     #   @param  command             Command to route
-    #   @return                     Adapter that can execute the command
+    #   @return                   Adapter that can execute the command
     #
     ############################################################################
     def _get_adapter(self, command):
@@ -57,14 +58,13 @@ class AdapterRegistry:
             adapter_name = self.resolve_target(command)
             if adapter_name not in candidates:
                 raise AdapterRoutingError(
-                    f"No adapter for {command.capability} on "
-                    f"{command.target_type}:{command.target_id} (integration: {adapter_name})"
+                    language.VAR_TEXT_ADAPTER_MISSING.format(command.capability, command.target_type, command.target_id, adapter_name)
                 )
         elif len(candidates) == 1:
             adapter_name = next(iter(candidates))
         else:
             raise AdapterRoutingError(
-                f"Expected one adapter for {command.capability}, found {len(candidates)}"
+                language.VAR_TEXT_ADAPTER_COUNT.format(command.capability, len(candidates))
             )
         return self.adapters[adapter_name]
 
@@ -72,7 +72,7 @@ class AdapterRegistry:
     #
     #   @brief  Executes a command using its target adapter.
     #   @param  command             Command to execute
-    #   @return                     Adapter result
+    #   @return                   Adapter result
     #
     ############################################################################
     def execute(self, command):

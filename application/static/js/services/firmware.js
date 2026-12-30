@@ -19,59 +19,6 @@ import { TEXT_NETWORK_ERROR } from "../domain/language_pack_english.js";
 
 /****************************************************************************/
 /*!
- * @brief   Uploads firmware and retries transient network failures.
- * @param   file                    Selected upload file.
- * @param   signal                  Abort signal owned by the current page.
- * @param   onProgress              Callback receiving upload progress percentages.
- */
-/****************************************************************************/
-export async function uploadOtaFile(file, signal, onProgress) {
-    for (let retry = 0;; retry++) {
-        try {
-            await sendFile(file, signal, onProgress);
-
-            return;
-        } catch (error) {
-            if (error.name !== "NetworkError" || retry === 3) throw error;
-
-            /****************************************************************************/
-            /*!
-             * @brief   Creates an abortable delay before retrying a failed firmware upload.
-             * @param   resolve                 Resolves the pending asynchronous operation.
-             * @param   reject                  Rejects the pending asynchronous operation.
-             */
-            /****************************************************************************/
-            await new Promise((resolve, reject) => {
-                signal.throwIfAborted();
-
-                /****************************************************************************/
-                /*!
-                 * @brief   Resolves the firmware retry delay and releases its abort listener.
-                 */
-                /****************************************************************************/
-                const timer = setTimeout(() => {
-                    signal.removeEventListener("abort", abort);
-                    resolve();
-                }, 1000);
-
-                /****************************************************************************/
-                /*!
-                 * @brief   Cancels the pending firmware upload or retry delay.
-                 */
-                /****************************************************************************/
-                function abort() {
-                    clearTimeout(timer);
-                    reject(signal.reason);
-                }
-
-                signal.addEventListener("abort", abort, { once: true });
-            });
-        }
-    }
-}
-
-/****************************************************************************/
-/*!
  * @brief   Uploads the firmware multipart body and reports byte progress.
  * @param   file                    Selected upload file.
  * @param   signal                  Abort signal owned by the current page.
@@ -79,7 +26,7 @@ export async function uploadOtaFile(file, signal, onProgress) {
  * @returns Calculated value or configured element.
  */
 /****************************************************************************/
-function sendFile(file, signal, onProgress) {
+export function uploadOtaFile(file, signal, onProgress) {
     /****************************************************************************/
     /*!
      * @brief   Creates the firmware upload request and binds its lifecycle callbacks.
@@ -94,7 +41,7 @@ function sendFile(file, signal, onProgress) {
 
         /****************************************************************************/
         /*!
-         * @brief   Cancels the pending firmware upload or retry delay.
+         * @brief   Cancels the pending firmware upload.
          * @returns Calculated value or configured element.
          */
         /****************************************************************************/
@@ -119,6 +66,8 @@ function sendFile(file, signal, onProgress) {
                 );
         };
         request.open("POST", API_URL_UPLOAD_FIRMWARE_FILE);
+        request.timeout = 120000;
+        request.ontimeout = () => reject(new Error(TEXT_NETWORK_ERROR));
         request.responseType = "json";
 
         /****************************************************************************/

@@ -10,9 +10,9 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-import datetime
+import datetime                                                                 #For timestamps and time calculations
 import configuration as c                                                       #Import application configuration variables
-import json
+import json                                                                     #For JSON encoding and decoding
 
 LOG_TYPE_INFO = 0
 LOG_TYPE_WARNING = 1
@@ -28,7 +28,7 @@ LOG_TYPE_FATAL_ERROR = 3
 ################################################################################
 def logi(text, prnt = True):
     if prnt:
-        print("NOTE: " + text)
+        print(c.VAR_TEXT_LOG_NOTE.format(text))
 
     log(text, LOG_TYPE_INFO)
 
@@ -41,7 +41,7 @@ def logi(text, prnt = True):
 ################################################################################
 def logw(text, prnt = True):
     if prnt:
-        print("WARNING: " + text)
+        print(c.VAR_TEXT_LOG_WARNING.format(text))
 
     log(text, LOG_TYPE_WARNING)
 
@@ -54,7 +54,7 @@ def logw(text, prnt = True):
 ################################################################################
 def loge(text, prnt = True):
     if prnt:
-        print("ERROR: " + text)
+        print(c.VAR_TEXT_LOG_ERROR.format(text))
 
     log(text, LOG_TYPE_ERROR)
 
@@ -101,13 +101,3 @@ def get_logs():
     log_list = list(reversed(log_list))[:250]
 
     return log_list
-
-################################################################################
-#
-#   @brief  Resets the logs file by deleting the logs.
-#
-################################################################################
-def reset_logs():
-    file = open(c.LOGS_PATH, "r+")
-    file.truncate(0)                                                            #Need "0" when using r+
-    file.close()

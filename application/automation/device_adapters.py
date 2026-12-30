@@ -10,16 +10,16 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from threading import Lock
+from threading import Lock                                                      #For thread synchronization and scheduling
 
-from expiringdict import ExpiringDict
+from expiringdict import ExpiringDict                                           #For time-limited cached records
 
-import configuration as c
-import database_utility as db_util
-from automation.adapter_registry import AdapterRoutingError
-from automation.domain import Capability, Event, EventType
-from logger import logi, logw
-from server_manager import app
+import configuration as c                                                       #Import application configuration variables
+import database_utility as db_util                                              #Import database operations
+from automation.adapter_registry import AdapterRoutingError                     #For command routing errors
+from automation.domain import Capability, Event, EventType                      #Import device capabilities and automation events
+from logger import logi, logw                                                   #Import logging functions
+from server_manager import app                                                  #Import Flask application and database resources
 
 RF_HUB_DUPLICATE_WINDOW_SECONDS = 0.1
 
@@ -54,12 +54,12 @@ class DeviceCommandAdapter:
         if command.target_type == "entity":
             target = db_util.get_command_target(command.target_type, device_id)
             if target is None:
-                raise AdapterRoutingError(f"Entity not found: {device_id}")
+                raise AdapterRoutingError(c.VAR_TEXT_ENTITY_MISSING.format(device_id))
             device_id = target["device_id"]
 
         ledstrip = self.device_manager._get_ledstrip(int(device_id))
         if ledstrip is None:
-            raise AdapterRoutingError(f"No LED controller for device:{device_id}")
+            raise AdapterRoutingError(c.VAR_TEXT_DEVICE_LED_MISSING.format(device_id))
 
         if command.capability == Capability.STATE_REFRESH:
             return ledstrip.download_states()
@@ -199,12 +199,12 @@ class RfInputAdapter:
                 sources = self.recent_receptions.get(rf_code)
                 if sources is not None and source_id not in sources:
                     sources.add(source_id)
-                    logi(f"[RF] Duplicate code={rf_code} source={source_id}")
+                    logi(c.VAR_TEXT_RF_DUPLICATE.format(rf_code, source_id))
                     return bool(matches)
                 # A second report from the same receiver starts a new burst.
                 self.recent_receptions[rf_code] = {source_id}
 
-        logi(f"[RF] Received code={rf_code} mappings={len(matches)}")
+        logi(c.VAR_TEXT_RF_RECEIVED.format(rf_code, len(matches)))
 
         self.event_dispatcher.publish(Event(
             event_type=EventType.RF_CODE_RECEIVED,
@@ -230,7 +230,7 @@ class RfInputAdapter:
     def receive_device_code(self, device_id, code_type, source_id):
         handler = self.code_handlers.get(code_type)
         if handler is None:
-            logw(f"[RF] Unsupported code type={code_type} device={device_id}")
+            logw(c.VAR_TEXT_RF_UNSUPPORTED.format(code_type, device_id))
             return
         if source_id is not None:
             key = (device_id, code_type)
@@ -243,7 +243,7 @@ class RfInputAdapter:
 
         device = db_util.get_device(device_id)
         if device:
-            logi(f"[RF] Matched device={device_id} type={code_type} state={device['state']}")
+            logi(c.VAR_TEXT_RF_MATCHED.format(device_id, code_type, device['state']))
             handler(device)
 
     ############################################################################
@@ -254,12 +254,12 @@ class RfInputAdapter:
     ############################################################################
     def _activate(self, device):
         if device["state"]:
-            logi(f"[RF] Device={device['id']} already active")
+            logi(c.VAR_TEXT_RF_ACTIVE.format(device['id']))
             return
 
         db_util.add_sensor_triggered(device["id"])
         self.device_manager.set_rf_device_state(device["id"], True)
-        logi("[" + device["name"] + "] opened")
+        logi(c.VAR_TEXT_CONTACT_OPENED.format(device['name']))
 
     ############################################################################
     #
@@ -269,11 +269,11 @@ class RfInputAdapter:
     ############################################################################
     def _deactivate(self, device):
         if not device["state"]:
-            logi(f"[RF] Device={device['id']} already inactive")
+            logi(c.VAR_TEXT_RF_INACTIVE.format(device['id']))
             return
 
         self.device_manager.set_rf_device_state(device["id"], False)
-        logi("[" + device["name"] + "] closed")
+        logi(c.VAR_TEXT_CONTACT_CLOSED.format(device['name']))
 
     ############################################################################
     #
@@ -294,7 +294,7 @@ class RfInputAdapter:
         else:
             self.device_manager.set_rf_device_state(device["id"], True)
 
-        logi("[" + device["name"] + "] triggered")
+        logi(c.VAR_TEXT_SENSOR_TRIGGERED.format(device['name']))
 
     ############################################################################
     #
@@ -304,4 +304,4 @@ class RfInputAdapter:
     ############################################################################
     def _set_low_battery(self, device):
         db_util.update_device(device["id"], {"low_battery": True})
-        logi("[" + device["name"] + "] low battery triggered")
+        logi(c.VAR_TEXT_LOW_BATTERY_TRIGGERED.format(device['name']))

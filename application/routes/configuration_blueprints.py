@@ -15,13 +15,13 @@ from logger import logi, logw, loge                                             
 
 import json                                                                     #For JSON handling
 import os                                                                       #For file handling
-from WeatherServiceClient import WeatherServiceClient
-from TelegramServiceClient import TelegramServiceClient
-from threading import Timer
-import keyring
+from WeatherServiceClient import WeatherServiceClient                           #Import the weather service client
+from TelegramServiceClient import TelegramServiceClient                         #Import the Telegram service client
+from threading import Timer                                                     #For thread synchronization and scheduling
+import keyring                                                                  #For operating system credential storage
 
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 configuration_bp = Blueprint("configuration_blueprints", __name__)
 
@@ -55,9 +55,9 @@ def update_weather_configuration():
         result = weather_client.set_location()
         if result[0]:
             c.dynamic_config.weather_location = result[1]["detail"]
-            logi("Weather location updated to [" + c.dynamic_config.weather_location + "]")
+            logi(c.VAR_TEXT_WEATHER_UPDATED.format(c.dynamic_config.weather_location))
         else:
-            logi("Weather location not updated, [" + result[1] + "]")
+            logi(c.VAR_TEXT_WEATHER_FAILED.format(result[1]))
             return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, result[1])
     
 
@@ -79,7 +79,7 @@ def update_telegram_configuration():
         c.dynamic_config.telegram_bot_token = request.form.get("telegram_bot_token")
 
     if not telegram_client.reload_configuration()[0]:
-        loge("Bot token updated, but Telegram service unavailable")
+        loge(c.TEXT_TELEGRAM_TOKEN_UNAVAILABLE)
     
     return generate_json_http_response(c.HTTP_CODE_OK, {"telegram_state" : telegram_client.get_service_state()})
 

@@ -10,9 +10,9 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from uuid import uuid4
+from dataclasses import dataclass, field                                        #For structured data records
+from datetime import datetime, timezone                                         #For timestamps and time calculations
+from uuid import uuid4                                                          #For unique identifiers
 
 
 class Capability:

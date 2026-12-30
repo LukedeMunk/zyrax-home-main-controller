@@ -10,11 +10,13 @@
 #           More information: https://github.com/LukedeMunk/IDH-asset-manager
 #
 ################################################################################
+import language_package_english as language                                     #Import English application messages
+
 import os                                                                       #For file functionality
 import secrets                                                                  #For generating the Flask encryption key
 import json                                                                     #For JSON functionality
 from cryptography.fernet import Fernet                                          #For generating configuration and database encryption keys
-import keyring
+import keyring                                                                  #For operating system credential storage
 
 ENCRYPTED_KEYS = {
     "database_encryption_key",
@@ -80,10 +82,10 @@ class ConfigurationManager:
             return
 
         try:
-            from keyrings.cryptfile.cryptfile import CryptFileKeyring
+            from keyrings.cryptfile.cryptfile import CryptFileKeyring           #For encrypted headless credential storage
         except ImportError as error:
             raise RuntimeError(
-                "keyrings.cryptfile is required for headless keyring storage"
+                language.TEXT_KEYRING_REQUIRED
             ) from error
 
         keyring_backend = CryptFileKeyring()
@@ -118,7 +120,7 @@ class ConfigurationManager:
     #   @brief  Checks whether the master key can be found. When not found, save a
     #           backup of the configuration file if exists, generate a key and
     #           generate a new configuration file
-    #   @return                     Master encryption key
+    #   @return                   Master encryption key
     #
     ################################################################################
     def _get_master_key(self):
@@ -131,7 +133,7 @@ class ConfigurationManager:
 
         #Key is in file
         if os.path.exists(self.master_key_path):
-            print(f"[WARNING] The master key is read from a file, this is not recommended")
+            print(language.TEXT_KEY_FROM_FILE)
             with open(self.master_key_path, "r", encoding="utf-8") as file:
                 key = file.read().strip()
 
@@ -143,24 +145,24 @@ class ConfigurationManager:
         #No key found
         key = Fernet.generate_key().decode()
 
-        print(f"[WARNING] Environment variable '{ENV_MASTER_KEY_NAME}' not found.")
-        print(f"A new master key has been generated: {key}")
-        print(f"The new master key is saved in: {self.master_key_path}")
-        print("Please set this as an environment variable to persist encrypted data.")
-        print(f"[WARNING] Do not forget to delete the: {self.master_key_path} file in production!")
+        print(language.VAR_TEXT_KEY_ENV_MISSING.format(ENV_MASTER_KEY_NAME))
+        print(language.VAR_TEXT_KEY_GENERATED.format(key))
+        print(language.VAR_TEXT_KEY_SAVED.format(self.master_key_path))
+        print(language.TEXT_KEY_ENV_INSTRUCTIONS)
+        print(language.VAR_TEXT_KEY_DELETE_WARNING.format(self.master_key_path))
 
         try:
             with open(self.master_key_path, "w", encoding="utf-8") as file:
                 file.write(key)
 
         except Exception as e:
-            print(f"[ERROR] Unable to create master key file: {self.master_key_path}")
+            print(language.VAR_TEXT_KEY_WRITE_FAILED.format(self.master_key_path))
             raise
 
         #Reset configuration file
         if os.path.exists(self.file_path):
             backup_path = f"{self.file_path}.bak"
-            print(f"[WARNING] Made a backup of the existing (non decryptable) configuration file in: {backup_path}")
+            print(language.VAR_TEXT_CONFIG_BACKUP.format(backup_path))
             os.rename(self.file_path, backup_path)
                 
         return key
@@ -169,7 +171,7 @@ class ConfigurationManager:
     #
     #   @brief  Encrypts the specified value.
     #   @param  value               Value to encrypt
-    #   @return                     Encrypted value
+    #   @return                   Encrypted value
     #
     ################################################################################
     def _encrypt(self, value):
@@ -180,7 +182,7 @@ class ConfigurationManager:
     #
     #   @brief  Decrypts the specified value.
     #   @param  value               Value to encrypt
-    #   @return                     Decrypted value
+    #   @return                   Decrypted value
     #
     ################################################################################
     def _decrypt(self, value):
@@ -239,13 +241,13 @@ class ConfigurationManager:
     def _check_configuration(self):
         for key in REQUIRED_KEYS:
             if key not in self.data:
-                raise ValueError(f"Missing required config key: {key}")
+                raise ValueError(language.VAR_TEXT_CONFIG_KEY_MISSING.format(key))
 
     ################################################################################
     #
     #   @brief  Returns the full configuration.
     #   @param  include_encryption_keys True to include the encryption keys
-    #   @return                         Dictionary containing the configuration
+    #   @return                       Dictionary containing the configuration
     #
     ################################################################################
     def get_configuration(self, include_encryption_keys=False):
@@ -268,11 +270,11 @@ class ConfigurationManager:
     ################################################################################
     def load(self):
         if not os.path.isdir(self.directory_path):
-            print("[WARNING] No configuration folder found. Creating one")
+            print(language.TEXT_CONFIG_DIRECTORY_CREATED)
             os.makedirs(self.directory_path)
 
         if not os.path.isfile(self.file_path):
-            print("[WARNING] No configuration file found. Creating one")
+            print(language.TEXT_CONFIG_FILE_CREATED)
             self._create_new_configuration_file()
         
         with open(self.file_path, "r", encoding="utf-8") as file:
@@ -318,7 +320,7 @@ class ConfigurationManager:
     #
     #   @brief  Returns the value of the specified item.
     #   @param  item                Item to get
-    #   @return                     Value
+    #   @return                   Value
     #
     ################################################################################
     def __getattr__(self, item):

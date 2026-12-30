@@ -19,10 +19,10 @@ from argon2.exceptions import VerifyMismatchError                               
 from zxcvbn import zxcvbn                                                       #To verify the password strength
 
 from server_manager import *                                                    #For database manipulation
-from automation.domain import Capability
+from automation.domain import Capability                                        #Import device capabilities and automation events
 
-from . import database_core as core
-from . import dashboards as m_dashboards
+from . import database_core as core                                             #Import database core helpers
+from . import dashboards as m_dashboards                                        #Import dashboards helpers
 
 
 #region Device functionality
@@ -134,7 +134,7 @@ def update_device(id, config_dict):
         device = Device.query.filter_by(id=id).first()
 
         if device == None:
-            logw("Could not find device with ID [" + str(id) + "]")
+            logw(c.VAR_TEXT_MISSING_DEVICE.format(id))
             return False, c.TEXT_DEVICE_NOT_FOUND
         
         #Look for included variables
@@ -178,7 +178,7 @@ def update_device(id, config_dict):
         if not success:
             return (success, error)
         
-        logi("Device [" + device.name + "] updated")
+        logi(c.VAR_TEXT_DEVICE_SAVED.format(device.name))
         
     return True, ""
 
@@ -234,7 +234,7 @@ def delete_device(id):
             if number_of_devices == 0:
                 deleted_group_ids.append(group.id)
                 Group.query.filter_by(id=group.id).delete()
-                logi("Deleted group, there was no device left in it")
+                logi(c.TEXT_EMPTY_GROUP_DELETED)
 
         configurations = m_dashboards.get_dashboard_configurations()
 
@@ -390,7 +390,7 @@ def _update_ledstrip(id, config_dict):
     ledstrip = LedstripDB.query.filter_by(id=id).first()
 
     if ledstrip == None:
-        logw("Could not find ledstrip with ID [" + str(id) + "]")
+        logw(c.VAR_TEXT_MISSING_LEDSTRIP.format(id))
         return
 
     #Look for included variables
@@ -426,9 +426,6 @@ def _update_ledstrip(id, config_dict):
 
     if "api_version" in config_dict:
         ledstrip.api_version = config_dict["api_version"]
-
-    if "sd_card_inserted" in config_dict:
-        ledstrip.sd_card_inserted = config_dict["sd_card_inserted"]
 
     if "sensor_state" in config_dict:
         ledstrip.sensor_state = config_dict["sensor_state"]
@@ -533,8 +530,8 @@ def configure_ledstrip_mode(mode_id, device_id, config_dict):
     mode_db = Mode.query.filter_by(id=mode_id).first()
 
     if mode_db is None:
-        loge("No mode found with id " + str(id))
-        return (False, "No mode found with id " + str(id))
+        loge(c.VAR_TEXT_MODE_MISSING.format(mode_id))
+        return (False, c.VAR_TEXT_MODE_MISSING.format(mode_id))
     
     parameters_db = ModeHasModeParameter.query.filter_by(device_id=device_id, mode_id=mode_id).all()
 
@@ -552,7 +549,7 @@ def configure_ledstrip_mode(mode_id, device_id, config_dict):
     if not success:
         return (success, error)
         
-    logi("Updated mode configuration [" + mode_db.name + "]")
+    logi(c.VAR_TEXT_MODE_SAVED.format(mode_db.name))
 
     return (True)
 
@@ -712,7 +709,7 @@ def _update_rf_device(id, config_dict):
     rf_device = RfDevice.query.filter_by(id=id).first()
 
     if rf_device == None:
-        logw("Could not find RF device with ID [" + str(id) + "]")
+        logw(c.VAR_TEXT_MISSING_RF_DEVICE.format(id))
         return
 
     #Look for included variables
@@ -840,7 +837,7 @@ def _update_camera(id, config_dict):
     camera = IpCamera.query.filter_by(id=id).first()
 
     if camera == None:
-        logw("Could not find camera with ID [" + str(id) + "]")
+        logw(c.VAR_TEXT_MISSING_CAMERA.format(id))
         return
 
     #Look for included variables
@@ -900,7 +897,7 @@ def validate_device(payload, device):
     if "location_id" in payload:
         room_id = payload["location_id"]
         if room_id is not None and (type(room_id) is not int or db.session.get(Location, room_id) is None):
-            raise ValueError("Location not found.")
+            raise ValueError(c.TEXT_LOCATION_MISSING)
         config["location_id"] = room_id
     elif "location" in payload:
         location = payload["location"]
@@ -960,7 +957,7 @@ def validate_device(payload, device):
 #   @param  device              Existing device, or None for registration
 #   @param  role                Device or hub role
 #   @param  device_type         Device type, if known
-#   @return                     Hub ID or None for a direct connection
+#   @return                   Hub ID or None for a direct connection
 #
 ################################################################################
 def _validate_catalog_parent(payload, device, role, device_type):
@@ -991,16 +988,16 @@ def _validate_catalog_parent(payload, device, role, device_type):
 ################################################################################
 def _validate_hub_hostname(hostname):
     if not isinstance(hostname, str):
-        raise ValueError("Enter a hub hostname.")
+        raise ValueError(c.TEXT_HUB_HOSTNAME_REQUIRED)
 
     hostname = hostname.strip()
     if not 1 <= len(hostname) <= 253:
-        raise ValueError("Enter a hub hostname.")
+        raise ValueError(c.TEXT_HUB_HOSTNAME_REQUIRED)
 
     hostname = hostname.lower()
     label_pattern = r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
     if not all(re.fullmatch(label_pattern, label) for label in hostname.split(".")):
-        raise ValueError("Enter a valid hub hostname.")
+        raise ValueError(c.TEXT_HUB_HOSTNAME_INVALID)
     return hostname
 
 

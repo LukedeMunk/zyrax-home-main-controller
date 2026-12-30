@@ -52,14 +52,14 @@ def add_default_mode_parameters(device_id, commit=True):
 #   @param  row                 Row to convert
 #   @param  null_value          Null value to inject on 'None' values
 #   @param  date_to_string      True to convert datetime to string
-#   @return                     Dictionary with data of the row
+#   @return                   Dictionary with data of the row
 #
 ################################################################################
 def row_to_dictionary(row, null_value=None, date_to_string=True):
     dictionary = {}
 
     if row is None:
-        logw("row is None", True)
+        logw(c.TEXT_ROW_MISSING, True)
         return dictionary
 
     for column in row.__table__.columns:
@@ -108,7 +108,7 @@ def row_to_dictionary(row, null_value=None, date_to_string=True):
 #   @param  id                  ID to look for
 #   @param  key                 Dictionary key to look for
 #   @param  log_when_not_found  True to log a warning when not found
-#   @return                     Index of the ID or -1 when not found
+#   @return                   Index of the ID or -1 when not found
 #
 ################################################################################
 def get_index_from_id(list, id, key="id", log_when_not_found=True):
@@ -132,7 +132,7 @@ def get_index_from_id(list, id, key="id", log_when_not_found=True):
 #   @brief  Returns a new item name, based on the number of copies made.
 #   @param  table               Database table of the item
 #   @param  name                Name of the item to copy
-#   @return                     Name of the copy + " (copy X)"
+#   @return                   Name of the copy + " (copy X)"
 #
 ################################################################################
 def generate_copy_name(table, name):
@@ -172,7 +172,7 @@ def generate_copy_name(table, name):
 #   @brief  Commits the changes to the database with error handling.
 #   @param  error_map           Dictionay with constraints (log_msg,
 #                               return_code)
-#   @return                     Tupel with success bool and optional error
+#   @return                   Tupel with success bool and optional error
 #                               string
 #
 ################################################################################
@@ -204,7 +204,7 @@ def commit_with_handling(error_map=None):
 #
 #   @brief  Returns the upcoming ordering number of the specified table.
 #   @param  column              Database column
-#   @return                     Ordering number of the next item in the database
+#   @return                   Ordering number of the next item in the database
 #
 ################################################################################
 def get_next_ordering_number(column):

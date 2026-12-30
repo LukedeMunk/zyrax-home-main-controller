@@ -13,19 +13,18 @@
 ################################################################################
 from flask import Flask, session                                                #Import Flask and session
 from flask_sqlalchemy import SQLAlchemy                                         #Import Flask FlaskSQLAlchemy
-import os
-import sqlite3
-from hub_migration import migrate_hub_schema
+import os                                                                       #For filesystem and environment access
+import sqlite3                                                                  #For direct SQLite database access
 import configuration as c                                                       #Import application configuration variables
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta                                        #For timestamps and time calculations
 import json                                                                     #To generate JSON response strings
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet                                          #For encrypted configuration values
 from logger import logi, logw, loge                                             #Import logging functions
-from TelegramServiceClient import *
-from WeatherServiceClient import *
+from TelegramServiceClient import *                                             #Import the Telegram service client
+from WeatherServiceClient import *                                              #Import the weather service client
 
 from sqlalchemy import event, inspect                                           #Inspect DB engine
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Engine                                            #For database connection events
 
 #Flask configuration
 app = Flask(__name__)
@@ -275,7 +274,6 @@ class LedstripDB(db.Model):
     power = db.Column(db.Boolean, nullable=False, default=True)
     firmware_version = db.Column(db.String(20), nullable=False, default=c.DEFAULT_FIRMWARE_VERSION)
     api_version = db.Column(db.String(20), nullable=False, default=c.DEFAULT_LEDSTRIP_API_VERSION)
-    sd_card_inserted = db.Column(db.Boolean, nullable=False, default=False)
     number_of_leds = db.Column(db.Integer, nullable=False, default=0)
     #driver = db.Column(db.Integer, nullable=False, default=c.LEDSTRIP_MODEL_WS2801)
     brightness = db.Column(db.Integer, nullable=False, default=255)
@@ -492,22 +490,21 @@ def generate_ledstrip_mode_parameters():
 #
 ################################################################################
 def register_blueprints():
-    from routes.alarm_blueprints import alarm_bp
-    from routes.configuration_blueprints import configuration_bp
-    from routes.user_blueprints import user_bp
-    from routes.automation_blueprints import automation_bp
-    from routes.dashboard_blueprints import dashboard_bp
-    from routes.data_blueprints import data_bp
-    from routes.device_blueprints import device_bp
-    from routes.hub_blueprints import hub_bp
-    from routes.location_blueprints import location_bp
-    from routes.group_blueprints import group_bp
-    from routes.ledstrip_blueprints import ledstrip_bp
-    from routes.logs_blueprints import logs_bp
-    from routes.ota_blueprints import ota_bp
-    from routes.rf_device_blueprints import rf_device_bp
-    from routes.system_blueprints import system_bp
-    from routes.template_blueprints import template_bp
+    from routes.alarm_blueprints import alarm_bp                                #Import alarm routes
+    from routes.configuration_blueprints import configuration_bp                #Import configuration routes
+    from routes.user_blueprints import user_bp                                  #Import user routes
+    from routes.automation_blueprints import automation_bp                      #Import automation routes
+    from routes.dashboard_blueprints import dashboard_bp                        #Import dashboard routes
+    from routes.data_blueprints import data_bp                                  #Import data routes
+    from routes.device_blueprints import device_bp                              #Import device routes
+    from routes.hub_blueprints import hub_bp                                    #Import hub routes
+    from routes.location_blueprints import location_bp                          #Import location routes
+    from routes.group_blueprints import group_bp                                #Import group routes
+    from routes.ledstrip_blueprints import ledstrip_bp                          #Import ledstrip routes
+    from routes.ota_blueprints import ota_bp                                    #Import ota routes
+    from routes.rf_device_blueprints import rf_device_bp                        #Import rf device routes
+    from routes.system_blueprints import system_bp                              #Import system routes
+    from routes.template_blueprints import template_bp                          #Import template routes
 
     app.register_blueprint(alarm_bp)
     app.register_blueprint(configuration_bp)
@@ -520,7 +517,6 @@ def register_blueprints():
     app.register_blueprint(group_bp)
     app.register_blueprint(location_bp)
     app.register_blueprint(ledstrip_bp)
-    app.register_blueprint(logs_bp)
     app.register_blueprint(ota_bp)
     app.register_blueprint(rf_device_bp)
     app.register_blueprint(system_bp)
@@ -536,26 +532,26 @@ def _create_database():
 
     generate_ledstrip_mode_parameters()
     db.session.add_all([
-        Integration(name="ZyraX LAN devices", type="existing_devices"),
-        Integration(name="ZyraX RF input", type="rf_input")
+        Integration(name=c.TEXT_LAN_INTEGRATION, type="existing_devices"),
+        Integration(name=c.TEXT_RF_INTEGRATION, type="rf_input")
     ])
     
-    color_mode = Mode(name="Color")
-    fade_mode = Mode(name="Fade")
-    gradient_mode = Mode(name="Gradient")
-    blink_mode = Mode(name="Blink")
-    scan_mode = Mode(name="Scan")
-    theater_mode = Mode(name="Theater")
-    sine_mode = Mode(name="Sine")
-    bouncing_balls_mode = Mode(name="Bouncing Balls")
-    dissolve_mode = Mode(name="Dissolve")
-    sparkle_mode = Mode(name="Sparkle")
-    fireworks_mode = Mode(name="Fireworks")
-    fire_mode = Mode(name="Fire")
-    sweep_mode = Mode(name="Sweep")
-    color_twinkels_mode = Mode(name="Color Twinkels")
-    meteor_rain_mode = Mode(name="Meteors")
-    color_waves_mode = Mode(name="Color Waves")
+    color_mode = Mode(name=c.TEXT_COLOR)
+    fade_mode = Mode(name=c.TEXT_FADE)
+    gradient_mode = Mode(name=c.TEXT_GRADIENT)
+    blink_mode = Mode(name=c.TEXT_BLINK)
+    scan_mode = Mode(name=c.TEXT_SCAN)
+    theater_mode = Mode(name=c.TEXT_THEATER)
+    sine_mode = Mode(name=c.TEXT_SINE)
+    bouncing_balls_mode = Mode(name=c.TEXT_BOUNCING_BALLS)
+    dissolve_mode = Mode(name=c.TEXT_DISSOLVE)
+    sparkle_mode = Mode(name=c.TEXT_SPARKLE)
+    fireworks_mode = Mode(name=c.TEXT_FIREWORKS)
+    fire_mode = Mode(name=c.TEXT_FIRE)
+    sweep_mode = Mode(name=c.TEXT_SWEEP)
+    color_twinkels_mode = Mode(name=c.TEXT_COLOR_TWINKELS)
+    meteor_rain_mode = Mode(name=c.TEXT_MODE_METEORS)
+    color_waves_mode = Mode(name=c.TEXT_COLOR_WAVES)
 
     db.session.add(DashboardConfiguration(name="Dashboard1"))
     db.session.add(Alarm())
@@ -616,27 +612,14 @@ def check_database():
         with app.app_context():
             _create_database()    
             
-    migrate_hub_schema(c.DB_PATH)
     _check_database_state()
     with app.app_context():
-        HubHost.__table__.create(db.engine, checkfirst=True)
-        HubCode.__table__.create(db.engine, checkfirst=True)
-        if "parent_device_id" in {
-            column["name"] for column in inspect(db.engine).get_columns("Device")
-        }:
-            converted = Device.query.filter(
-                Device.role == "hub",
-                (Device.type != c.DEVICE_TYPE_HUB) | (Device.category != c.DEVICE_CATEGORY_HUB)
-            ).update({
-                Device.type: c.DEVICE_TYPE_HUB,
-                Device.category: c.DEVICE_CATEGORY_HUB
-            })
-            count = Device.query.filter(
-                Device.type == c.DEVICE_TYPE_RF_DEVICE,
-                Device.parent_device_id.is_not(None)
-            ).update({Device.parent_device_id: None})
-            if count or converted:
-                db.session.commit()
+        count = Device.query.filter(
+            Device.type == c.DEVICE_TYPE_RF_DEVICE,
+            Device.parent_device_id.is_not(None)
+        ).update({Device.parent_device_id: None})
+        if count:
+            db.session.commit()
 
 ################################################################################
 #
@@ -650,7 +633,7 @@ def _check_database_state():
         inspector = inspect(db.engine)
 
         if not inspector.has_table(DatabaseInformation.__tablename__):
-            logw("Creating DatabaseInformation table", True)
+            logw(c.TEXT_CREATE_DATABASE_INFO, True)
 
             DatabaseInformation.__table__.create(bind=db.engine)
 
@@ -727,7 +710,7 @@ def check_microservices():
     global weather_service_state
 
     if not c.dynamic_config.telegram_service_enabled:
-        logw("Telegram service disabled")
+        logw(c.TEXT_TELEGRAM_DISABLED)
     else:
         telegram_client = TelegramServiceClient(
             base_url=c.TELEGRAM_SERVICE_URL,
@@ -737,10 +720,10 @@ def check_microservices():
         telegram_service_state = telegram_client.get_service_state()
 
         if telegram_service_state != SERVICE_STATE_RUNNING:
-            logw("Telegram service unavailable")
+            logw(c.TEXT_TELEGRAM_UNAVAILABLE)
 
     if not c.dynamic_config.weather_service_enabled:
-        logw("Weather service disabled")
+        logw(c.TEXT_WEATHER_DISABLED)
     else:
         weather_client = WeatherServiceClient(
             base_url=c.WEATHER_SERVICE_URL,
@@ -750,4 +733,4 @@ def check_microservices():
         weather_service_state = weather_client.get_service_state()
 
         if weather_service_state != SERVICE_STATE_RUNNING:
-            logw("Weather service unavailable")
+            logw(c.TEXT_WEATHER_UNAVAILABLE)

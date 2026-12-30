@@ -15,7 +15,7 @@ import os                                                                       
 import json                                                                     #For JSON handling
 from language_package_english import *                                          #Import language package
 from ConfigurationManager import ConfigurationManager                           #For the dynamic application configuation
-from device_model_configurations import *
+from device_model_configurations import *                                       #Import supported device models
 
 APPLICATION_VERSION_0_9_0 = "0.9.0"
 APPLICATION_VERSION_0_10_0 = "0.10.0"
@@ -50,15 +50,15 @@ PALETTE_OCEAN_COLORS = 12
 PALETTE_FOREST_COLORS = 13
 
 PALETTES = [
-    {"name": "Random", "value": PALETTE_RANDOM},
-    {"name": "Yellow & Red", "value": PALETTE_YELLOW_RED},
-    {"name": "Purple & Blue", "value": PALETTE_PURPLE_BLUE},
-    {"name": "Green & Blue", "value": PALETTE_GREEN_BLUE},
-    {"name": "Blue & Green", "value": PALETTE_BLUE_GREEN},
-    {"name": "Clouds", "value": PALETTE_CLOUD_COLORS},
-    {"name": "Lava", "value": PALETTE_LAVA_COLORS},
-    {"name": "Ocean", "value": PALETTE_OCEAN_COLORS},
-    {"name": "Forest", "value": PALETTE_FOREST_COLORS}
+    {"name": TEXT_PALETTE_RANDOM, "value": PALETTE_RANDOM},
+    {"name": TEXT_PALETTE_YELLOW_RED, "value": PALETTE_YELLOW_RED},
+    {"name": TEXT_PALETTE_PURPLE_BLUE, "value": PALETTE_PURPLE_BLUE},
+    {"name": TEXT_PALETTE_GREEN_BLUE, "value": PALETTE_GREEN_BLUE},
+    {"name": TEXT_PALETTE_BLUE_GREEN, "value": PALETTE_BLUE_GREEN},
+    {"name": TEXT_PALETTE_CLOUDS, "value": PALETTE_CLOUD_COLORS},
+    {"name": TEXT_PALETTE_LAVA, "value": PALETTE_LAVA_COLORS},
+    {"name": TEXT_PALETTE_OCEAN, "value": PALETTE_OCEAN_COLORS},
+    {"name": TEXT_PALETTE_FOREST, "value": PALETTE_FOREST_COLORS}
 ]
 
 
@@ -470,8 +470,9 @@ API_URL_SET_GROUP_POWER = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/set_group_p
 API_URL_DEVICE_CONNECTION_REQUEST = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/connect"
 API_URL_SET_OTA_STATE = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/set_ota_state"
 API_URL_UPLOAD_FIRMWARE_FILE = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/upload_firmware_file"
+API_URL_RETRY_OTA = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/retry_ota"
 API_URL_GET_OTA_PROGRESS = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/get_ota_progress"
-API_URL_DOWNLOAD_FIRMWARE_FILE = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/download_firmware_file"
+API_URL_DOWNLOAD_FIRMWARE_FILE = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/<device>/download_firmware_file"
 API_URL_REBOOT_DEVICE = API_URL_PREFIX + API_URL_DEVICE_PREFIX + "/reboot"
 
 #Hub
@@ -486,7 +487,6 @@ API_URL_GET_HUB_STATUS = API_URL_PREFIX + API_URL_HUB_PREFIX + "/get_status"
 API_URL_HUB_SIGNAL_RECEIVED = API_URL_PREFIX + API_URL_HUB_PREFIX + "/signal"
 
 #LED strips
-
 API_URL_LEDSTRIP_SET_BRIGHTNESS = API_URL_PREFIX + API_URL_LEDSTRIP_PREFIX + "/set_brightness"
 API_URL_LEDSTRIP_SET_MODE = API_URL_PREFIX + API_URL_LEDSTRIP_PREFIX + "/set_mode"
 API_URL_LEDSTRIP_SET_POWER_ANIMATION = API_URL_PREFIX + API_URL_LEDSTRIP_PREFIX + "/set_power_animation"
@@ -534,7 +534,6 @@ API_URL_DELETE_ALARM_TRIGGER_DEVICE = API_URL_PREFIX + API_URL_ALARM_PREFIX + "/
 #Application
 API_URL_UPDATE_WEATHER_CONFIGURATION = API_URL_PREFIX + API_URL_APPLICATION_PREFIX + "/update_weather_configuration"
 API_URL_UPDATE_TELEGRAM_CONFIGURATION = API_URL_PREFIX + API_URL_APPLICATION_PREFIX + "/update_telegram_configuration"
-API_URL_MARK_LOGS_READ = API_URL_PREFIX + API_URL_APPLICATION_PREFIX + "/mark_logs_read"
 API_URL_RESET_CONFIGURATION = API_URL_PREFIX + API_URL_APPLICATION_PREFIX + "/reset_configuration"
 API_URL_GET_WEATHER_FORECAST = API_URL_PREFIX + API_URL_APPLICATION_PREFIX + "/get_weather_forecast"
 API_URL_REBOOT_APPLICATION = API_URL_PREFIX + API_URL_APPLICATION_PREFIX + "/reboot"
@@ -592,6 +591,11 @@ OTA_STATE_DOWNLOADING_FIRMWARE = 1
 OTA_STATE_INSTALLING_FIRMWARE = 2
 OTA_STATE_FINISHED = 3
 OTA_STATE_WAITING = 4
+OTA_STATE_FAILED = 5
+OTA_TIMEOUT_SECONDS = 900
+OTA_VERIFY_INTERVAL_SECONDS = 10
+OTA_MAX_PARALLEL = 3
+OTA_LEDSTRIP_MAX_BYTES = 0x330000
 
 NETWORK_IP_RANGE = "192.168.2.1/24"
 

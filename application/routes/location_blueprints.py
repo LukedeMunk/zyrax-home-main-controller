@@ -4,12 +4,11 @@
 # Brief:    Catalog endpoints for managing device locations.
 #
 ################################################################################
-from flask import Blueprint, request
-from DeviceManager import DeviceManager
-from database_utility.locations import LOCATION_NOT_FOUND
-import configuration as c
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from flask import Blueprint, request                                            #Import Flask for webhosting
+from DeviceManager import DeviceManager                                         #Import device manager
+import configuration as c                                                       #Import application configuration variables
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 dm = DeviceManager()
 location_bp = Blueprint("location_blueprints", __name__)
@@ -26,7 +25,7 @@ def _location_fields(payload, required=False):
             continue
         value = payload.get(key)
         if not isinstance(value, str) or not 1 <= len(value.strip()) <= 50:
-            raise ValueError("Invalid location name or icon.")
+            raise ValueError(c.TEXT_LOCATION_INVALID)
         fields[key] = value.strip()
     return fields
 
@@ -50,7 +49,7 @@ def list_locations():
 def add_location():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict):
-        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, "Expected a location object.")
+        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, c.TEXT_LOCATION_OBJECT)
     try:
         fields = _location_fields(payload, required=True)
     except ValueError as error:
@@ -71,7 +70,7 @@ def add_location():
 def update_location():
     payload = request.get_json(silent=True)
     if not isinstance(payload, dict) or type(payload.get("id")) is not int:
-        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, "Invalid location ID.")
+        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, c.TEXT_LOCATION_ID_INVALID)
     try:
         fields = _location_fields(payload)
     except ValueError as error:
@@ -79,7 +78,7 @@ def update_location():
 
     success, message = dm.update_location(payload["id"], fields)
     if not success:
-        code = c.HTTP_CODE_NOT_FOUND if message == LOCATION_NOT_FOUND else c.HTTP_CODE_BAD_REQUEST
+        code = c.HTTP_CODE_NOT_FOUND if message == c.TEXT_LOCATION_MISSING else c.HTTP_CODE_BAD_REQUEST
         return generate_json_http_response(code, message)
     return generate_json_http_response(c.HTTP_CODE_OK, {"locations": dm.get_locations()})
 
@@ -93,10 +92,10 @@ def update_location():
 def delete_location():
     location_id = request.form.get("id", type=int)
     if location_id is None:
-        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, "Invalid location ID.")
+        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, c.TEXT_LOCATION_ID_INVALID)
 
     success, message = dm.delete_location(location_id)
     if not success:
-        code = c.HTTP_CODE_NOT_FOUND if message == LOCATION_NOT_FOUND else c.HTTP_CODE_BAD_REQUEST
+        code = c.HTTP_CODE_NOT_FOUND if message == c.TEXT_LOCATION_MISSING else c.HTTP_CODE_BAD_REQUEST
         return generate_json_http_response(code, message)
     return generate_json_http_response(c.HTTP_CODE_OK)

@@ -20,9 +20,9 @@ from zxcvbn import zxcvbn                                                       
 
 from server_manager import *                                                    #For database manipulation
 
-from . import database_core as core
-from . import devices as m_devices
-from . import dashboards as m_dashboards
+from . import database_core as core                                             #Import database core helpers
+from . import devices as m_devices                                              #Import devices helpers
+from . import dashboards as m_dashboards                                        #Import dashboards helpers
 
 #region Group functionality
 ################################################################################
@@ -54,7 +54,7 @@ def add_group(config_dict):
         if not success:
             return (success, error)
         
-        logi("Added group [" + config_dict["name"] + "]")
+        logi(c.VAR_TEXT_GROUP_ADDED.format(config_dict['name']))
     
         return (True, group.id)
 
@@ -72,7 +72,7 @@ def update_group(id, config_dict):
         group = Group.query.filter_by(id=id).first()
 
         if group is None:
-            return (False, "Group not found")
+            return (False, c.TEXT_GROUP_MISSING)
 
         #Look for included variables
         if "name" in config_dict:
@@ -98,7 +98,7 @@ def update_group(id, config_dict):
         if not success:
             return (success, error)
         
-        logi("Updated group [" + group.name + "]")
+        logi(c.VAR_TEXT_GROUP_SAVED.format(group.name))
     
     return (True, "")
 
@@ -115,8 +115,8 @@ def delete_group(id):
         group = Group.query.filter_by(id=id).first()
 
         if group == None:
-            logw("Could not find group with ID [" + str(id) + "]")
-            return (False, "Group not found")
+            logw(c.VAR_TEXT_GROUP_ID_MISSING.format(str(id)))
+            return (False, c.TEXT_GROUP_MISSING)
         
         GroupHasDevice.query.filter_by(group_id=id).delete()
         DashboardHasTile.query.filter_by(group_id=id).delete()
@@ -127,7 +127,7 @@ def delete_group(id):
         if not success:
             return (success, error)
         
-        logi("Deleted group [" + group.name + "]")
+        logi(c.VAR_TEXT_GROUP_DELETED.format(group.name))
     
     return (True, "")
 

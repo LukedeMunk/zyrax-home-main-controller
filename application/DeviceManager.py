@@ -17,18 +17,18 @@ from Ledstrip import Ledstrip                                                   
 from IpCamera import IpCamera                                                   #Import IpCamera class
 from logger import logi, logw, loge                                             #Import logging functions
 import database_utility as db_util                                              #Import utility for database functionality
-import time
-import os                                                                       #For file handling
+import time                                                                     #For timing operations
+from concurrent.futures import ThreadPoolExecutor                               #For bounded parallel execution
+from threading import RLock                                                     #For serializing OTA batch transitions
 from threading import Thread, Timer                                             #For threading and timing commands
 from pythonping import ping                                                     #For pinging alarm deactivation devices
-import network_scanner
-from TelegramServiceClient import TelegramServiceClient
-from automation import (AdapterRegistry, AutomationEngine,
-                        AutomationRunService, Event, EventDispatcher, EventType)
-from automation.adapter_registry import AdapterRoutingError
-from automation.domain import Capability, Command
-from Hub import Hub, HubCommandAdapter
-from automation.device_adapters import DeviceCommandAdapter, RfInputAdapter
+import network_scanner                                                          #For local device discovery
+from TelegramServiceClient import TelegramServiceClient                         #Import the Telegram service client
+from automation import (AdapterRegistry, AutomationEngine, AutomationRunService, Event, EventDispatcher, EventType)  #Import automation execution and event handling
+from automation.adapter_registry import AdapterRoutingError                     #For command routing errors
+from automation.domain import Capability, Command                               #Import device capabilities and automation events
+from Hub import Hub, HubCommandAdapter                                          #Import hub communication and command handling
+from automation.device_adapters import DeviceCommandAdapter, RfInputAdapter     #Import device command and RF input adapters
 
 class DeviceManager:
     _instance = None
@@ -53,6 +53,9 @@ class DeviceManager:
         if self._initialized:
             return
         
+        self._ota_lock = RLock()
+        self._ota_batch = {}
+        self._ota_version = None
         self.devices = []                                                           #Objects
         self.ledstrips = []                                                         #Objects
         self.cameras = []                                                           #Objects
@@ -60,28 +63,24 @@ class DeviceManager:
         self.network_devices = []
         self.unconfigured_devices = []
         self._initialized = True
+
         self.telegram_client = TelegramServiceClient(
             base_url=c.TELEGRAM_SERVICE_URL,
             api_key=c.dynamic_config.microservice_key
         )
+
         self.adapter_registry = AdapterRegistry(self._resolve_command_adapter)
         self.event_dispatcher = EventDispatcher()
         self.automation_engine = AutomationEngine(self.adapter_registry)
-        self.automation_run_service = AutomationRunService(
-            self.automation_engine
-        )
+        self.automation_run_service = AutomationRunService(self.automation_engine)
         self.automation_engine.set_run_service(self.automation_run_service)
-        self.event_dispatcher.set_event_recorder(
-            self.automation_run_service.record_event
-        )
+        self.event_dispatcher.set_event_recorder(self.automation_run_service.record_event)
         self.event_dispatcher.subscribe(self.automation_engine.handle_event)
 
         self.device_command_adapter = DeviceCommandAdapter(self)
         self.rf_input_adapter = RfInputAdapter(self, self.event_dispatcher)
-        self.adapter_registry.register(
-            "existing_devices",
-            self.device_command_adapter
-        )
+
+        self.adapter_registry.register("existing_devices", self.device_command_adapter)
         self.adapter_registry.register("rf_input", self.rf_input_adapter)
         self.adapter_registry.register("hub", HubCommandAdapter())
 
@@ -160,8 +159,10 @@ class DeviceManager:
     def get_device_dict(self, update_states=False, id=None):
         if update_states:
             command = Command(Capability.STATE_REFRESH, "device", id)
+
             if self.adapter_registry.has_capability(command.capability, command):
                 self._refresh_device(command)
+
         return db_util.get_device(id)
 
     ################################################################################
@@ -174,6 +175,7 @@ class DeviceManager:
         result = db_util.delete_device(id)
         if result[0]:
             self.load_devices()
+
         return result
 
     ################################################################################
@@ -187,6 +189,7 @@ class DeviceManager:
         result = db_util.update_device(id, config_dict)
         if result[0]:
             self.load_devices()
+
         return result
     
     ################################################################################
@@ -218,8 +221,8 @@ class DeviceManager:
         system_devices = db_util.get_devices(c.DEVICE_TYPE_LEDSTRIP)
         system_devices += db_util.get_devices(c.DEVICE_TYPE_IP_CAMERA)
 
-        system_ips = {d["ip_address"] for d in system_devices}                      #Create a set of IPs
-        filtered_devices = [d for d in network_devices if d["ip_address"] not in system_ips]        #Filter network_devices
+        system_ips = {d["ip_address"] for d in system_devices}                                  #Create a set of IPs
+        filtered_devices = [d for d in network_devices if d["ip_address"] not in system_ips]    #Filter network_devices
 
         return filtered_devices
 #endregion
@@ -244,28 +247,94 @@ class DeviceManager:
     ################################################################################
     #
     #   @brief  Updates the firmware of the ledstrip.
-    #   @param  version             Firmware version to update to
+    #   @param  version             Dotted target or None to retry failed devices
+    #   @param  publish             Prepare the image while reserving the batch
+    #   @return tuple               HTTP status and message
     #
     ################################################################################
-    def update_ledstrip_firmware(self, version):
-        logi(c.TEXT_UPDATING_LEDSTRIP_FIRMWARE)
+    def update_ledstrip_firmware(self, version, publish=None):
+        with self._ota_lock:
+            if any(strip.is_ota_busy() for strip in self._ota_batch.values()):
+                return c.HTTP_CODE_CONFLICT, c.TEXT_OTA_BUSY
 
-        filename = version + ".bin"
-        path = os.path.join(c.OTA_FILE_DIRECTORY_PATH, filename)
+            if version is None:
+                version = self._ota_version
+                targets = {strip.id: strip for strip in self.ledstrips
+                           if strip.id in self._ota_batch
+                           and self._ota_batch[strip.id].ota_state == c.OTA_STATE_FAILED}
+            else:
+                targets = {strip.id: strip for strip in self.ledstrips
+                           if strip.firmware_version != version}
 
-        if not os.path.exists(path):
-            return (False, c.TEXT_FIRMWARE_FILE_NOT_FOUND)
-        
-        all_success = True
-        for ledstrip in self.ledstrips:
-            if not ledstrip.update_ledstrip_firmware(version):
-                all_success = False
-                
-        if all_success:
-            return (True)
-        
-        return (False, c.TEXT_NOT_ALL_LEDSTRIPS_UPDATING)
-    
+            if not targets:
+                return (c.HTTP_CODE_CONFLICT, c.TEXT_OTA_NO_TARGETS)
+            
+            if publish:
+                publish(version)
+
+            self._ota_version = version
+            self._ota_batch = targets
+
+            for strip in targets.values():
+                strip.queue_ota(version)
+
+            try:
+                Thread(target=self._run_ledstrip_updates, args=(targets,), daemon=True).start()
+            except RuntimeError:
+                for strip in targets.values():
+                    strip.ota_state = c.OTA_STATE_FAILED
+
+                return (c.HTTP_CODE_INTERNAL_SERVER_ERROR, c.TEXT_OTA_WORKER_FAILED)
+
+            return (c.HTTP_CODE_OK, "")
+
+    ############################################################################
+    #
+    #   @brief  Limits concurrent downloads to the configured worker count.
+    #   @param  targets             LED controllers selected for this batch
+    #
+    ############################################################################
+    def _run_ledstrip_updates(self, targets):
+        try:
+            logi(c.TEXT_UPDATING_LEDSTRIP_FIRMWARE)
+            with ThreadPoolExecutor(max_workers=c.OTA_MAX_PARALLEL) as workers:
+                list(workers.map(self._update_ledstrip, targets.values()))
+
+        except Exception as error:
+            with self._ota_lock:
+                if self._ota_batch is targets:
+                    for strip in targets.values():
+                        if strip.ota_state == c.OTA_STATE_WAITING:
+                            strip.ota_state = c.OTA_STATE_FAILED
+
+            loge(c.VAR_TEXT_OTA_SCHEDULING_FAILED.format(error))
+
+    ############################################################################
+    #
+    #   @brief  Dispatches one queued update and commits its verified outcome.
+    #   @param  strip               LED controller selected for this batch
+    #
+    ############################################################################
+    def _update_ledstrip(self, strip):
+        with self._ota_lock:
+            strip.ota_state = c.OTA_STATE_DOWNLOADING_FIRMWARE
+            strip.ota_start_time = time.monotonic()
+
+        try:
+            verified = strip.install_queued_firmware()
+            with self._ota_lock:
+                if verified and not strip.ota_failure_reported:
+                    verified = strip.save_firmware_version(strip.ota_target_version)
+                else:
+                    verified = False
+
+                strip.ota_state = c.OTA_STATE_FINISHED if verified else c.OTA_STATE_FAILED
+        except Exception as error:
+            with self._ota_lock:
+                strip.ota_state = c.OTA_STATE_FAILED
+
+            loge(c.VAR_TEXT_OTA_FAILED.format(strip.id, error))
+
     ################################################################################
     #
     #   @brief  Returns the specified ledstrip including LED addressing.
@@ -279,30 +348,44 @@ class DeviceManager:
     ################################################################################
     #
     #   @brief  Calculates and returns the OTA update progress of the ledstrips.
-    #   @return int                 OTA progress (0-100)
+    #   @return dict                Current batch counts and progress
     #
     ################################################################################
     def get_ledstrip_ota_progress(self):
-        number_of_ledstrips = len(self.ledstrips)
-        number_finished = 0
+        with self._ota_lock:
+            strips = self._ota_batch.values()
+            total = len(strips)
+            successful = sum(strip.ota_state == c.OTA_STATE_FINISHED for strip in strips)
+            waiting = sum(strip.ota_state == c.OTA_STATE_WAITING for strip in strips)
+            failures = [{"id": strip.id, "name": strip.name} for strip in strips
+                        if strip.ota_state == c.OTA_STATE_FAILED]
+            done = successful + len(failures)
 
-        for ledstrip in self.ledstrips:
-            if ledstrip.ota_state == c.OTA_STATE_FINISHED:
-                number_finished += 1
-                
-        progress = number_finished / number_of_ledstrips * 100
-        return progress
-    
-    ################################################################################
+            return {"version": self._ota_version, "total": total, "successful": successful,
+                    "failed": len(failures), "failed_devices": failures, "waiting": waiting,
+                    "active": total - done - waiting, "finished": done == total,
+                    "progress": 100 * done // total if total else 0}
+
+    ############################################################################
     #
-    #   @brief  Sets the OTA state of the specified ledstrip.
-    #   @param  id                  Device ID
-    #   @param  state               State to set
+    #   @brief  Processes an OTA callback for the current batch.
+    #   @param  id                  LED controller ID
+    #   @param  state               Validated OTA state
+    #   @return int                 HTTP status
     #
-    ################################################################################
+    ############################################################################
     def set_ledstrip_ota_state(self, id, state):
-        self._get_ledstrip(id).ota_state = state
+        with self._ota_lock:
+            strip = self._ota_batch.get(id)
+
+            if state == c.OTA_STATE_IDLE and (not strip or not strip.is_ota_busy()):
+                return c.HTTP_CODE_OK if self._get_ledstrip(id) else c.HTTP_CODE_NOT_FOUND
             
+            if strip is None:
+                return c.HTTP_CODE_CONFLICT if self._get_ledstrip(id) else c.HTTP_CODE_NOT_FOUND
+
+            return strip.set_ota_state(state)
+
     ################################################################################
     #
     #   @brief  Reboots the specified ledstrip.
@@ -340,6 +423,11 @@ class DeviceManager:
         if not ledstrip.connection_status:
             return
         
+        with self._ota_lock:
+            batch = self._ota_batch
+            if id in batch and batch[id].is_ota_busy():
+                return
+
         success, ledstrip_config = ledstrip.download_configuration()
         if not success:
             return
@@ -349,13 +437,13 @@ class DeviceManager:
 
         if ledstrip_db["hostname"] != ledstrip_config["hostname"]:#TODO test
             ledstrip.set_hostname(ledstrip_db["hostname"])
-            logw("Hostname different")
+            logw(c.TEXT_LED_HOSTNAME_MISMATCH)
             #Controller reboots
             return (True)
 
         if ledstrip_db["model_id"] != ledstrip_config["model_id"]:
             ledstrip.set_model(ledstrip_db["model_id"])
-            logw("model different")
+            logw(c.TEXT_LED_MODEL_MISMATCH)
             #Controller reboots
             return (True)
 
@@ -365,12 +453,20 @@ class DeviceManager:
         if ledstrip_db["power_animation"] != ledstrip_config["power_animation"]:
             ledstrip.set_power_animation(ledstrip_db["power_animation"])
 
-        if ledstrip_db["firmware_version"] != ledstrip_config["firmware_version"]:
-            db_util.update_device(id, {"firmware_version": ledstrip_config["firmware_version"]})
+        with self._ota_lock:
+            if batch is not self._ota_batch or (id in batch and batch[id].is_ota_busy()):
+                return
+
+            reported = ledstrip_config.get("firmware_version")
+
+            if not isinstance(reported, str) or not reported:
+                return
+
+            if ledstrip_config["id"] == id and ledstrip.firmware_version != reported:
+                ledstrip.save_firmware_version(reported)
 
         if ledstrip_config["firmware_version"] not in c.COMPATIBLE_LEDSTRIP_FIRMWARE_VERSIONS:
             logw(c.VAR_TEXT_FIRMWARE_OF_LEDSTRIP_NOT_COMPATIBLE.format(ledstrip_db["name"], ledstrip_config["firmware_version"]))
-            #TODO update firmware
 
         if ledstrip_db["has_sensor"] != ledstrip_config["has_sensor"]:
             ledstrip.update_sensor(has_sensor=ledstrip_db["has_sensor"])
@@ -567,12 +663,12 @@ class DeviceManager:
             state = not rf_device["state"]
         
         if rf_device["state"] == state:
-            logi(f"[RF] Device={id} state={int(state)} unchanged")
+            logi(c.VAR_TEXT_RF_UNCHANGED.format(id, int(state)))
             return
         
         result = db_util.update_device(id, {"state" : state})
         if not result[0]:
-            loge(f"[RF] Device={id} could not save state={int(state)}: {result}")
+            loge(c.VAR_TEXT_RF_SAVE_FAILED.format(id, int(state), result))
             return
 
         #Check alarm and automations
@@ -605,7 +701,7 @@ class DeviceManager:
         if state != sensor["state"]:
             result = db_util.update_device(id, {"state" : state})
             if not result[0]:
-                loge(f"[RF] Device={id} could not save motion state={int(state)}: {result}")
+                loge(c.VAR_TEXT_RF_MOTION_SAVE_FAILED.format(id, int(state), result))
                 return
             state_changed = True
 
@@ -619,7 +715,7 @@ class DeviceManager:
             self.check_alarm(id)
         
         if not state_changed:
-            logi(f"[RF] Device={id} motion state={int(state)} unchanged")
+            logi(c.VAR_TEXT_RF_MOTION_UNCHANGED.format(id, int(state)))
             return
         
         self.check_sensor_automations(id, state)
@@ -641,9 +737,9 @@ class DeviceManager:
         )
 
         if power == 1:
-            logi("Group [" + group["name"] + "] turned on")
+            logi(c.VAR_TEXT_GROUP_ON.format(group["name"]))
         else:
-            logi("Group [" + group["name"] + "] turned off")
+            logi(c.VAR_TEXT_GROUP_OFF.format(group["name"]))
 #endregion
 
 #region Ledstrip group functionality
@@ -753,7 +849,8 @@ class DeviceManager:
     #
     ################################################################################
     def check_sensor_automations(self, id, state):
-        logi(f"[RF] Device={id} state changed to {int(state)}")
+        logi(c.VAR_TEXT_RF_CHANGED.format(id, int(state)))
+
         self.event_dispatcher.publish(Event(
             event_type=EventType.DEVICE_STATE_CHANGED,
             source_type="device",
@@ -801,11 +898,11 @@ class DeviceManager:
     #
     ################################################################################
     def alarm_activated(self, trigger_device_id):
-        logi("Alarm activated")
+        logi(c.TEXT_ALARM_ACTIVATED)
 
         db_util.update_alarm({"activated": True})
         db_util.add_alarm_trigger_time(trigger_device_id)
-        self.telegram_client.send_message("Alarm triggered!")
+        self.telegram_client.send_message(c.TEXT_ALARM_TRIGGERED)
 
         #TODO: strips in alarm mode
 #endregion
@@ -822,40 +919,48 @@ class DeviceManager:
         try:
             target_id = int(command.target_id)
         except (TypeError, ValueError) as error:
-            raise AdapterRoutingError(f"Invalid target ID: {command.target_id}") from error
+            raise AdapterRoutingError(c.VAR_TEXT_INVALID_TARGET.format(command.target_id)) from error
 
         target = db_util.get_command_target(command.target_type, target_id)
         if target is None:
-            raise AdapterRoutingError(f"Target not found: {command.target_type}:{target_id}")
+            raise AdapterRoutingError(c.VAR_TEXT_TARGET_MISSING.format(command.target_type, target_id))
+        
         if not target["is_enabled"]:
-            raise AdapterRoutingError(f"Integration is disabled for {command.target_type}:{target_id}")
+            raise AdapterRoutingError(c.VAR_TEXT_INTEGRATION_DISABLED.format(command.target_type, target_id))
 
         adapter_name = target["integration_type"]
         capabilities = target["capabilities"]
         if target["is_configured_hub"] and command.target_type == "device":
             adapter_name = "hub"
             capabilities.update((Capability.RF_SEND, Capability.IR_SEND))
+
         medium = {Capability.RF_SEND: "rf", Capability.IR_SEND: "ir"}.get(command.capability)
+
         if medium in target["hub_transmit_media"]:
             adapter_name = "hub"
             capabilities.add(command.capability)
+
         if command.capability == Capability.POWER_SET and target["has_hub_power"]:
             adapter_name = "hub"
             capabilities.add(command.capability)
+
         # Existing LED controller records predate the complete capability list.
         is_builtin_ledstrip = (
             target["device_type"] == c.DEVICE_TYPE_LEDSTRIP and
             adapter_name in (None, "existing_devices")
         )
+
         if is_builtin_ledstrip:
             adapter_name = "existing_devices"
+
             if command.target_type == "device" or target["is_main_entity"]:
                 capabilities.update(Capability.LEDSTRIP)
 
         if command.capability not in capabilities:
             raise AdapterRoutingError(
-                f"{command.target_type}:{target_id} does not support {command.capability}"
+                c.VAR_TEXT_CAPABILITY_UNSUPPORTED.format(command.target_type, target_id, command.capability)
             )
+        
         return adapter_name
 
     ############################################################################
@@ -865,7 +970,7 @@ class DeviceManager:
     #   @param  capability          Requested operation
     #   @param  parameters          Command values
     #   @param  context             Optional execution context
-    #   @return                     Adapter result
+    #   @return                   Adapter result
     #
     ############################################################################
     def _execute_device_command(self, device_id, capability, parameters, context=None):
@@ -1210,7 +1315,7 @@ class DeviceManager:
         mac = network_scanner.get_mac_address(device_dict["ip_address"])
 
         if mac is None:
-            return (False, "MAC address not found")
+            return (False, c.TEXT_MAC_NOT_FOUND)
         
         device_dict["mac_address"] = mac
         return db_util.add_alarm_deactivation_device(device_dict)
@@ -1268,16 +1373,15 @@ class DeviceManager:
     #
     ################################################################################
     def load_devices(self):
-        self.devices = db_util.get_devices()                                        #Get data from database
-        self.ledstrips = []                                                         #Reset list
-        self.cameras = []                                                           #Reset list
+        with self._ota_lock:
+            self.devices = db_util.get_devices()
+            # Keep the instances owned by running workers and receiving callbacks.
+            active = {i: strip for i, strip in self._ota_batch.items() if strip.is_ota_busy()}
+            self.ledstrips = [active.get(device["id"]) or Ledstrip(device)
+                              for device in self.devices if device["type"] == c.DEVICE_TYPE_LEDSTRIP]
+            self.cameras = [IpCamera(device) for device in self.devices
+                            if device["type"] == c.DEVICE_TYPE_IP_CAMERA]
 
-        #Create a list of sensor objects
-        for device in self.devices:
-            if device["type"] == c.DEVICE_TYPE_LEDSTRIP:
-                self.ledstrips.append(Ledstrip(device))
-            if device["type"] == c.DEVICE_TYPE_IP_CAMERA:
-                self.cameras.append(IpCamera(device))
         self.refresh_rf_hub_availability()
 
         if hasattr(self, "rf_input_adapter"):
@@ -1291,10 +1395,13 @@ class DeviceManager:
     def refresh_rf_hub_availability(self):
         devices = self.devices
         available = False
+
         for device in devices:
             if device.get("role") != "hub" or not device.get("hostname"):
                 continue
+
             success, capabilities = Hub(device).send_command(c.HUB_COMMAND_GET_CAPABILITIES)
+
             if success and isinstance(capabilities, dict) and capabilities.get("rf") is True:
                 available = True
                 break
@@ -1304,20 +1411,6 @@ class DeviceManager:
 #endregion
 
 #region Utilities functionalty
-    ################################################################################
-    #
-    #   @brief  Returns the ready ledstrip OTA versions.
-    #   @param  list                List of OTA versions ready
-    #
-    ################################################################################
-    def get_ledstrip_ota_versions(self):
-        ota_versions = [f[:-4] for f in os.listdir(c.OTA_FILE_DIRECTORY_PATH) if os.path.isfile(os.path.join(c.OTA_FILE_DIRECTORY_PATH, f))]
-
-        for version in ota_versions:
-            version = version
-
-        return ota_versions
-    
     ################################################################################
     #
     #   @brief  Returns the connected alarm deactivation devices.
@@ -1362,7 +1455,7 @@ class DeviceManager:
             return False
         
         if len(ledstrip_mode["parameters"]) != len(db_mode["parameters"]):
-            logw("Number of parameters differ. This could cause problems, mode [" + str(ledstrip_mode["mode"]) + "]")
+            logw(c.VAR_TEXT_LED_PARAMETER_COUNT.format(ledstrip_mode["mode"]))
             return False
         
         parameters_compared = 0
@@ -1380,14 +1473,14 @@ class DeviceManager:
                     if str(ledstrip_param["value1"]) == str(db_param["value1"]):
                         parameters_compared += 1
                     else:
-                        logi(str(ledstrip_param["id"]) + " not the same, mode: " + str(ledstrip_mode["mode"]))
-                        logi("DB value1: " + str(db_param["value1"]) + ", strip value1: " + str(ledstrip_param["value1"]))
+                        logi(c.VAR_TEXT_LED_PARAMETER_MISMATCH.format(ledstrip_param["id"], ledstrip_mode["mode"]))
+                        logi(c.VAR_TEXT_LED_PARAMETER_VALUES.format(db_param["value1"], ledstrip_param["value1"]))
                         return False
                     
         if parameters_compared == len(ledstrip_mode["parameters"]):
             return True
 
-        loge("Mode parameter names don't match, mode [" + str(ledstrip_mode["mode"]) + "]")
+        loge(c.VAR_TEXT_LED_PARAMETER_NAMES.format(ledstrip_mode["mode"]))
         return False
         
     ################################################################################

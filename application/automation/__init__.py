@@ -10,8 +10,8 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from .adapter_registry import AdapterRegistry, EventDispatcher
-from .automation_engine import AutomationEngine
-from .automation_run_service import AutomationRunService
-from .domain import Capability, Command, Event, EventType
+from .adapter_registry import AdapterRegistry, EventDispatcher                  #Import adapter routing and event dispatch
+from .automation_engine import AutomationEngine                                 #Import automation execution logic
+from .automation_run_service import AutomationRunService                        #Import automation run management
+from .domain import Capability, Command, Event, EventType                       #Import automation domain objects
 

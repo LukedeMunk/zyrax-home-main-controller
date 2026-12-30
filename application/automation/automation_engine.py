@@ -11,13 +11,13 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from datetime import datetime
+from datetime import datetime                                                   #For timestamps and time calculations
 
-import configuration as c
-import database_utility as db_util
-from logger import logi, logw
+import configuration as c                                                       #Import application configuration variables
+import database_utility as db_util                                              #Import database operations
+from logger import logi, logw                                                   #Import logging functions
 
-from automation.domain import Capability, Command, EventType
+from automation.domain import Capability, Command, EventType                    #Import device capabilities and automation events
 
 
 class AutomationEngine:
@@ -82,7 +82,7 @@ class AutomationEngine:
     ############################################################################
     def handle_event(self, event):
         if self.run_service is None:
-            logw(f"[Automation] Event={event.id} ignored: run service unavailable")
+            logw(c.VAR_TEXT_EVENT_SERVICE_MISSING.format(event.id))
             return
 
         automations = db_util.get_automations_for_event(
@@ -90,23 +90,22 @@ class AutomationEngine:
             event.source_id,
             event.source_type
         )
-        trace = f"[Automation] Event={event.id}"
-        logi(f"{trace} type={event.event_type} source={event.source_type}:{event.source_id} "
-             f"payload={event.payload} enabled_candidates={len(automations)}")
+        trace = c.VAR_TEXT_EVENT_TRACE.format(event.id)
+        logi(c.VAR_TEXT_EVENT_DETAILS.format(trace, event.event_type, event.source_type, event.source_id, event.payload, len(automations)))
 
         for automation in automations:
             if not automation["enabled"]:
                 continue
 
             if not self._triggers_match(automation, event):
-                logi(f"{trace} automation={automation['id']} skipped: triggers did not match")
+                logi(c.VAR_TEXT_TRIGGER_MISMATCH.format(trace, automation['id']))
                 continue
 
             if not self.conditions_match(automation, event.occurred_at):
-                logi(f"{trace} automation={automation['id']} skipped: conditions did not match")
+                logi(c.VAR_TEXT_CONDITION_MISMATCH.format(trace, automation['id']))
                 continue
 
-            logi(f"{trace} automation={automation['id']} matched")
+            logi(c.VAR_TEXT_AUTOMATION_MATCHED.format(trace, automation['id']))
             self.run_service.run_automation(
                 automation,
                 event=event,
@@ -175,7 +174,7 @@ class AutomationEngine:
             handler = self.action_handlers.get(action["type"])
 
             if handler is None:
-                raise ValueError("Unsupported automation action: " + action["type"])
+                raise ValueError(c.VAR_TEXT_ACTION_UNSUPPORTED.format(action['type']))
 
             commands.extend(handler(
                 action.get("configuration", {}),
@@ -188,7 +187,7 @@ class AutomationEngine:
     #
     #   @brief  Executes a protocol-independent command.
     #   @param  command             Command to execute
-    #   @return                     Adapter result
+    #   @return                   Adapter result
     #
     ############################################################################
     def execute_command(self, command):
@@ -220,8 +219,7 @@ class AutomationEngine:
             expected_state = configuration.get("state")
             if expected_state is not None and int(expected_state) != int(
                     event.payload.get("state", -1)):
-                logi(f"[Automation] Event={event.id} automation={automation['id']} "
-                     f"state mismatch expected={expected_state} actual={event.payload.get('state')}")
+                logi(c.VAR_TEXT_EVENT_STATE_MISMATCH.format(event.id, automation['id'], expected_state, event.payload.get('state')))
                 continue
 
             expected_value = configuration.get("value")
@@ -265,7 +263,7 @@ class AutomationEngine:
     #
     #   @brief  Checks whether every state trigger is currently active.
     #   @param  automation      Automation dictionary
-    #   @return                 Whether every state trigger is active
+    #   @return               Whether every state trigger is active
     #
     ############################################################################
     def _all_state_triggers_active(self, automation):
@@ -363,7 +361,7 @@ class AutomationEngine:
     #   @param  actual          Actual value
     #   @param  expected        Expected value
     #   @param  operator        Comparison operator
-    #   @return                 Whether the comparison matches
+    #   @return               Whether the comparison matches
     #
     ############################################################################
     def _compare(self, actual, expected, operator):
@@ -459,7 +457,7 @@ class AutomationEngine:
     #   @brief  Creates a scheduler wait command.
     #   @param  configuration   Wait action configuration
     #   @param  context         Automation execution context
-    #   @return                 List containing the wait command
+    #   @return               List containing the wait command
     #
     ############################################################################
     def _create_wait_commands(self, configuration, context):
@@ -496,7 +494,7 @@ class AutomationEngine:
                 group = db_util.get_group(group_id)
 
                 if not group or not group["device_ids"]:
-                    raise ValueError("Automation target group is missing or empty")
+                    raise ValueError(c.TEXT_TARGET_GROUP_EMPTY)
                 
                 target_ids.extend(group["device_ids"])
 

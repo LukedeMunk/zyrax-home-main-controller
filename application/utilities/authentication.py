@@ -10,11 +10,11 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from functools import wraps
-from flask import session
+from functools import wraps                                                     #For preserving decorated function metadata
+from flask import session                                                       #Import Flask for webhosting
 from expiringdict import ExpiringDict                                           #To keep better track of online users
 
-from utilities.response import render_login_page
+from utilities.response import render_login_page                                #For building controller responses
 
 online_users = ExpiringDict(max_age_seconds=3600, max_len=100)                  #Remove user from online user list after one hour,
                                                                                 #otherwise after automatic session end, user is never removed

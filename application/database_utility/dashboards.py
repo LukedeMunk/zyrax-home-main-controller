@@ -21,7 +21,7 @@ from zxcvbn import zxcvbn                                                       
 
 from server_manager import *                                                    #For database manipulation
 
-from . import database_core as core
+from . import database_core as core                                             #Import database core helpers
 
 
 DASHBOARD_DEFAULT_COLUMNS = 4
@@ -106,7 +106,7 @@ def delete_dashboard_configuration(id):
         if not success:
             return (success, error)
         
-        logi("Deleted dashboard configuration: " + configuration.name)
+        logi(c.VAR_TEXT_DASHBOARD_DELETED.format(configuration.name))
         
     return (True, "")
 
@@ -146,7 +146,7 @@ def add_dashboard_tile(config_dict):
                 position_x,
                 position_y,
                 config_dict["size"]):
-            return (False, "Tile position overlaps another tile")
+            return (False, c.TEXT_TILE_OVERLAP)
 
         tile = DashboardHasTile(configuration_id=config_dict["configuration_id"],
                                 index=config_dict["index"],
@@ -210,7 +210,7 @@ def update_dashboard_tile(id, config_dict):
                 position_y,
                 size,
                 tile.id):
-            return (False, "Tile position overlaps another tile")
+            return (False, c.TEXT_TILE_OVERLAP)
         
         #Look for included variables
         if "index" in config_dict:

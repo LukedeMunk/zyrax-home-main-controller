@@ -7,13 +7,13 @@
 # Brief:    Client and command adapter for the ZyraX hub HTTP protocol.
 #
 ################################################################################
-import requests
+import requests                                                                 #For communication over HTTP
 
-import configuration as c
-import database_utility as db_util
-from automation.domain import Capability
-from logger import logi, logw, loge
-from server_manager import app, db, HubCode, HubHost
+import configuration as c                                                       #Import application configuration variables
+import database_utility as db_util                                              #Import database operations
+from automation.domain import Capability                                        #Import device capabilities and automation events
+from logger import logi, logw, loge                                             #Import logging functions
+from server_manager import app, db, HubCode, HubHost                            #Import Flask application and database resources
 
 
 class Hub:
@@ -118,9 +118,9 @@ class Hub:
         if not result[0]:
             return result
         if not isinstance(result[1], dict):
-            return False, "Invalid hub configuration."
+            return False, c.TEXT_HUB_INVALID_CONFIG
         if not self._store_metadata(result[1]):
-            return False, "Could not save hub configuration."
+            return False, c.TEXT_HUB_CONFIG_SAVE_FAILED
 
         return result
 
@@ -169,13 +169,13 @@ class Hub:
     #   @param  method              HTTP method
     #   @param  path                Fixed firmware endpoint
     #   @param  fields              Optional form data
-    #   @return                     Decoded firmware data or acknowledgement
+    #   @return                   Decoded firmware data or acknowledgement
     #
     ############################################################################
     def request(self, method, path, fields=None):
         success, result = self._send_request(method, path, fields)
         if not success:
-            raise RuntimeError(f"Hub {self.hostname}: {result}")
+            raise RuntimeError(c.VAR_TEXT_HUB_ERROR.format(self.hostname, result))
 
         return result
 
@@ -191,7 +191,7 @@ class Hub:
     def _send_request(self, method, command, fields=None):
         methods = {"GET": requests.get, "POST": requests.post, "DELETE": requests.delete}
         if method not in methods:
-            return False, "Unsupported hub HTTP method."
+            return False, c.TEXT_HUB_METHOD_INVALID
 
         hostname = self.hostname
         if "." not in hostname:
@@ -223,7 +223,7 @@ class Hub:
             return False, response.text
 
         if not isinstance(result, dict):
-            return False, "Invalid hub JSON response."
+            return False, c.TEXT_HUB_INVALID_JSON
         if not 200 <= response.status_code < 300 or result.get("ok") is False:
             error = result.get("error")
             detail = error.get("message") if isinstance(error, dict) else error
@@ -285,7 +285,7 @@ class HubCommandAdapter:
                 target = db_util.get_command_target(command.target_type, target_id)
 
                 if target is None:
-                    raise ValueError("The transmission target is no longer configured.")
+                    raise ValueError(c.TEXT_HUB_TARGET_REMOVED)
                 
                 medium = "ir" if command.capability == Capability.IR_SEND else "rf"
                 codes = HubCode.query.filter_by(
@@ -304,7 +304,7 @@ class HubCommandAdapter:
                 matches = codes.limit(1 if command.capability == Capability.POWER_SET else 2).all()
 
                 if len(matches) != 1:
-                    raise ValueError("Select one learned code and its transmitting hub.")
+                    raise ValueError(c.TEXT_HUB_SELECT_CODE)
                 
                 code_id = matches[0].code_id
                 host = db.session.get(HubHost, matches[0].hub_id)

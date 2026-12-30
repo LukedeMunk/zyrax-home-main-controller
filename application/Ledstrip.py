@@ -13,6 +13,8 @@
 import configuration as c                                                       #Import application configuration variables
 import requests                                                                 #Import requests for sending commands over HTTP
 from logger import logi, logw, loge                                             #Import logging functions
+from threading import Event                                                     #For waking the OTA worker on a device report
+from time import monotonic                                                      #For elapsed time independent of clock changes
 import socket                                                                   #Import socket for checking connection
 import database_utility as db_util                                              #Import utility for database functionality
 import json                                                                     #To generate JSON response strings
@@ -31,8 +33,13 @@ class Ledstrip:
         self.ip_address = init_dict["ip_address"]
         self.port = init_dict["port"]
         self.firmware_version = init_dict["firmware_version"]
+        self.ota_state = c.OTA_STATE_IDLE
+        self.ota_target_version = None
+        self.ota_start_time = None
+        self.ota_boot_reported = False
+        self.ota_failure_reported = False
+        self._ota_signal = None
         self.api_version = init_dict.get("api_version", c.DEFAULT_LEDSTRIP_API_VERSION)
-        self.sd_card_inserted = init_dict["sd_card_inserted"]
         self.power = init_dict["power"]
         self.brightness = init_dict["brightness"]
         self.mode = init_dict["mode"]
@@ -47,7 +54,6 @@ class Ledstrip:
         self.sensor_state = init_dict["sensor_state"]
         
         self.power_setted_by_sensor = False
-        self.ota_state = c.OTA_STATE_FINISHED
         self.connection_status = False
 
     ################################################################################
@@ -67,7 +73,9 @@ class Ledstrip:
             parameter_string += str(parameters_dict[parameter]) + "&"               #Parameter value
 
         parameter_string = parameter_string[0:-1]
-        url = "http://" + self.hostname + ".home/" + command + "?" + parameter_string
+        url = "http://" + self.hostname + ".home/api/" + self.api_version + "/" + command
+        if parameter_string:
+            url += "?" + parameter_string
 
         try:
             response = requests.get(url, timeout=10)
@@ -111,11 +119,10 @@ class Ledstrip:
         except:
             self.check_connection_status(False)
             logw(c.VAR_TEXT_CANNOT_BE_SEND.format(url, self.name))
-            print(parameters_dict)
+
             return (False, c.TEXT_DEVICE_DISCONNECTED)
 
         logi(c.VAR_TEXT_SEND_TO.format(url, self.name))
-        print(parameters_dict)
 
         if response.status_code != c.HTTP_CODE_OK:
             return (False, response.text)
@@ -174,19 +181,10 @@ class Ledstrip:
             loge(c.TEXT_CANNOT_GET_STATES)
             return False
         
-        state_dict = {}
-
         self.reported_power = int(result[1]["power"])
         self.reported_brightness = int(result[1]["brightness"])
         self.reported_mode = int(result[1]["mode"])
 
-        if int(result[1]["sd_card_inserted"]) != self.sd_card_inserted:
-            self.sd_card_inserted = int(result[1]["sd_card_inserted"])
-            state_dict["sd_card_inserted"] = self.sd_card_inserted
-
-        if state_dict != {}:
-            db_util.update_device(self.id, state_dict)
-        
         return True
         
     ################################################################################
@@ -217,6 +215,9 @@ class Ledstrip:
         if not result[0]:
             loge(c.TEXT_CANNOT_GET_MODE_CONFIGURATIONS)
             return result
+
+        if not isinstance(result[1], dict):
+            return (False, c.TEXT_LED_CONFIGURATION_INVALID)
 
         api_version = result[1].get("api_version", self.api_version)
         if api_version != self.api_version:
@@ -276,7 +277,7 @@ class Ledstrip:
     ################################################################################
     #
     #   @brief  Updates the connection status of the ledstrip.
-    #   @param  status                  Status to set, None to check the status
+    #   @param  status              Status to set, None to check the status
     #
     ################################################################################
     def check_connection_status(self, status=None):
@@ -300,7 +301,7 @@ class Ledstrip:
 
             s.close()
         except:
-            loge("socket.gaierror: [Errno 11001] getaddrinfo failed")
+            loge(c.TEXT_LED_LOOKUP_FAILED)
         
         if self.connection_status == status:
             return
@@ -311,26 +312,139 @@ class Ledstrip:
     ################################################################################
     #
     #   @brief  Reboots the controller.
-    #   @return bool                    True if successful
+    #   @return bool                True if successful
     #
     ################################################################################
     def reboot(self):
         result = self.send_post_command(c.LED_COMMAND_REBOOT)
         return result[0]
 
+    ############################################################################
+    #
+    #   @brief  Queues the requested release without changing the installed
+    #           version.
+    #   @param  version             Dotted firmware version
+    #
+    ############################################################################
+    def queue_ota(self, version):
+        self.ota_target_version = version
+        self.ota_start_time = None
+        self.ota_boot_reported = False
+        self.ota_failure_reported = False
+        self._ota_signal = Event()
+        self.ota_state = c.OTA_STATE_WAITING
+
+    ############################################################################
+    #
+    #   @brief  Checks whether this LED strip still belongs to an active update.
+    #   @return bool                True while queued, downloading or verifying
+    #
+    ############################################################################
+    def is_ota_busy(self):
+        return self.ota_state in (c.OTA_STATE_WAITING, c.OTA_STATE_DOWNLOADING_FIRMWARE,
+                                  c.OTA_STATE_INSTALLING_FIRMWARE)
+
+    ############################################################################
+    #
+    #   @brief  Applies a callback under the device manager's batch lock.
+    #   @param  state               Validated OTA state
+    #   @return int                 HTTP acknowledgement
+    #
+    ############################################################################
+    def set_ota_state(self, state):
+        if self.ota_failure_reported:
+            return c.HTTP_CODE_OK if state == c.OTA_STATE_FAILED else c.HTTP_CODE_CONFLICT
+        
+        if self.ota_boot_reported and self.is_ota_busy():
+            return c.HTTP_CODE_OK if state == c.OTA_STATE_FINISHED else c.HTTP_CODE_CONFLICT
+        
+        if state == self.ota_state:
+            return c.HTTP_CODE_OK
+        
+        if not self.is_ota_busy() or self.ota_state == c.OTA_STATE_WAITING:
+            return c.HTTP_CODE_CONFLICT
+
+        if state == c.OTA_STATE_FINISHED:
+            self.ota_boot_reported = True
+            self.ota_state = c.OTA_STATE_INSTALLING_FIRMWARE
+            self._ota_signal.set()
+        elif state == c.OTA_STATE_FAILED:
+            self.ota_failure_reported = True
+            self._ota_signal.set()
+        elif state == c.OTA_STATE_INSTALLING_FIRMWARE:
+            self.ota_state = state
+        else:
+            return c.HTTP_CODE_CONFLICT
+
+        return c.HTTP_CODE_OK
+
+    ############################################################################
+    #
+    #   @brief  Stores a verified release before changing the local version.
+    #   @param  version             Reported firmware version
+    #   @return bool                Whether the database commit succeeded
+    #
+    ############################################################################
+    def save_firmware_version(self, version):
+        success, _ = db_util.update_device(self.id, {"firmware_version": version})
+        if success:
+            self.firmware_version = version
+
+        return success
+
+    ############################################################################
+    #
+    #   @brief  Dispatches a queued release and resolves uncertain POST responses.
+    #   @return bool                Whether the selected release is running
+    #
+    ############################################################################
+    def install_queued_firmware(self):
+        if not 1 <= self.id < 255:
+            return False
+
+        version = self.ota_target_version.replace(".", "_")
+        accepted, message = self.update_ledstrip_firmware(version)
+        
+        # A dropped response can leave the controller running the update.
+        if not accepted and message != c.TEXT_DEVICE_DISCONNECTED:
+            return False
+
+        return self._verify_ota()
+
+    ############################################################################
+    #
+    #   @brief  Checks the running release after boot or a missed callback.
+    #   @return bool                Whether the target is running
+    #
+    ############################################################################
+    def _verify_ota(self):
+        deadline = self.ota_start_time + c.OTA_TIMEOUT_SECONDS
+        while not self.ota_failure_reported:
+            remaining = max(0, deadline - monotonic())
+            self._ota_signal.wait(min(c.OTA_VERIFY_INTERVAL_SECONDS, remaining))
+            self._ota_signal.clear()
+            if self.ota_failure_reported:
+                return False
+
+            success, config = self.download_configuration()
+            if (success and isinstance(config, dict) and type(config.get("id")) is int
+                    and config["id"] == self.id
+                    and config.get("firmware_version") == self.ota_target_version):
+                return True
+            if monotonic() >= deadline:
+                return False
+
+        return False
+
     ################################################################################
     #
     #   @brief  Sends the OTA firmware update command to the ledstrip.
     #   @param  version                 Version to update to
-    #   @return bool                    True if successful
+    #   @return tuple                   Acceptance and response or connection error
     #
     ################################################################################
     def update_ledstrip_firmware(self, version):
-        self.firmware_version = version
-        self.ota_state = c.OTA_STATE_DOWNLOADING_FIRMWARE
-
-        result = self.send_post_command(c.LED_COMMAND_UPDATE_FIRMWARE, {"version" : version})
-        return result[0]
+        return self.send_post_command(c.LED_COMMAND_UPDATE_FIRMWARE, {"version": version})
 
     ################################################################################
     #

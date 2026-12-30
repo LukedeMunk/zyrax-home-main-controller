@@ -9,17 +9,17 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-import json
+import json                                                                     #For JSON encoding and decoding
 
-from werkzeug.exceptions import BadRequest
+from werkzeug.exceptions import BadRequest                                      #For HTTP validation errors
 from flask import Blueprint, request, session                                   #Import flask blueprints and requests
 import configuration as c                                                       #Import application configuration variables
 from DeviceManager import DeviceManager                                         #Import device manager
 
 from logger import logi, logw, loge                                             #Import logging functions
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
-from automation.adapter_registry import AdapterRoutingError
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
+from automation.adapter_registry import AdapterRoutingError                     #For command routing errors
 
 dm = DeviceManager()
 ledstrip_bp = Blueprint("ledstrip_blueprints", __name__)
@@ -92,7 +92,7 @@ def set_ledstrip_brightness():
     try:
         brightness = int(request.form.get("brightness"))
     except (TypeError, ValueError) as error:
-        raise BadRequest("Provide an integer brightness.") from error
+        raise BadRequest(c.TEXT_LED_INTEGER_BRIGHTNESS) from error
 
     action = dm.set_ledstrip_group_brightness if is_group else dm.set_ledstrip_brightness
     action(id, brightness)
@@ -111,7 +111,7 @@ def set_ledstrip_mode():
     try:
         mode = int(request.form.get("mode_id"))
     except (TypeError, ValueError) as error:
-        raise BadRequest("Provide an integer mode_id.") from error
+        raise BadRequest(c.TEXT_LED_INTEGER_MODE) from error
 
     action = dm.set_ledstrip_group_mode if is_group else dm.set_ledstrip_mode
     action(id, mode)
@@ -130,7 +130,7 @@ def configure_ledstrip_mode():
     try:
         mode_id = int(request.form.get("mode_id"))
     except (TypeError, ValueError) as error:
-        raise BadRequest("Provide an integer mode_id.") from error
+        raise BadRequest(c.TEXT_LED_INTEGER_MODE) from error
 
     parameters = _read_ledstrip_array("parameters")
     if is_group:
@@ -154,7 +154,7 @@ def set_ledstrip_power_animation():
     try:
         power_animation = int(request.form.get("power_animation"))
     except (TypeError, ValueError) as error:
-        raise BadRequest("Provide an integer power_animation.") from error
+        raise BadRequest(c.TEXT_LED_INTEGER_ANIMATION) from error
 
     action = dm.set_ledstrip_group_power_animation if is_group else dm.set_ledstrip_power_animation
     action(id, power_animation)
@@ -177,12 +177,12 @@ def _get_ledstrip_target(allow_group=True):
     try:
         id = int(request.form.get("id"))
     except (TypeError, ValueError) as error:
-        raise BadRequest("Provide an integer id.") from error
+        raise BadRequest(c.TEXT_LED_INTEGER_ID) from error
 
     target_type = request.form.get("target_type", "device")
     allowed = ("device", "group") if allow_group else ("device",)
     if target_type not in allowed:
-        raise BadRequest("Unsupported target_type.")
+        raise BadRequest(c.TEXT_LED_TARGET_UNSUPPORTED)
 
     return id, target_type == "group"
 
@@ -198,8 +198,8 @@ def _read_ledstrip_array(name):
     try:
         value = json.loads(request.form.get(name, ""))
     except (TypeError, ValueError) as error:
-        raise BadRequest(f"Provide a JSON array in {name}.") from error
+        raise BadRequest(c.VAR_TEXT_LED_ARRAY_REQUIRED.format(name)) from error
     if not isinstance(value, list):
-        raise BadRequest(f"Provide a JSON array in {name}.")
+        raise BadRequest(c.VAR_TEXT_LED_ARRAY_REQUIRED.format(name))
 
     return value

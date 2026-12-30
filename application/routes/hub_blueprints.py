@@ -7,21 +7,21 @@
 # Brief:    Master controller endpoints for hub learning and transmission.
 #
 ################################################################################
-import json
-from typing import NamedTuple, Optional
-from uuid import uuid4
+import json                                                                     #For JSON encoding and decoding
+from typing import NamedTuple, Optional                                         #For type annotations
+from uuid import uuid4                                                          #For unique identifiers
 
-from flask import Blueprint, request, session
-from werkzeug.exceptions import BadRequest
+from flask import Blueprint, request, session                                   #Import Flask for webhosting
+from werkzeug.exceptions import BadRequest                                      #For HTTP validation errors
 
-import configuration as c
-import database_utility as db_util
-from automation.domain import Capability, Command
-from Hub import Hub
-from DeviceManager import DeviceManager
-from server_manager import db, HubCode, HubHost, Device
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+import configuration as c                                                       #Import application configuration variables
+import database_utility as db_util                                              #Import database operations
+from automation.domain import Capability, Command                               #Import device capabilities and automation events
+from Hub import Hub                                                             #Import hub communication and command handling
+from DeviceManager import DeviceManager                                         #Import device manager
+from server_manager import db, HubCode, HubHost, Device                         #Import Flask application and database resources
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 hub_bp = Blueprint("hub_blueprints", __name__)
 dm = DeviceManager()
@@ -62,10 +62,10 @@ def learn_hub_code(operation):
     device = db.session.get(Device, device_id)
 
     if host is None or device is None:
-        return generate_json_http_response(c.HTTP_CODE_NOT_FOUND, "Hub or device not found.", True)
+        return generate_json_http_response(c.HTTP_CODE_NOT_FOUND, c.TEXT_HUB_DEVICE_MISSING, True)
     
     if device.type not in (c.DEVICE_TYPE_RF_DEVICE, c.DEVICE_TYPE_IR_DEVICE):
-        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, "Select an RF or IR device.", True)
+        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, c.TEXT_HUB_SELECT_DEVICE, True)
 
     model = next((item for item in c.DEVICE_MODELS if item["model_id"] == device.model_id), None)
 
@@ -107,7 +107,7 @@ def _start_hub_learning(client, device, hub_id, key, medium, signals):
     for flag in ("transmit", "receive"):
         if flag in payload:
             if payload[flag] not in ("0", "1"):
-                raise ValueError(f"Provide {flag} as 0 or 1.")
+                raise ValueError(c.VAR_TEXT_HUB_INVALID_FLAG.format(flag))
             payload[flag] = payload[flag] == "1"
     if "slot" in payload:
         payload["slot"] = int(payload["slot"])
@@ -125,7 +125,7 @@ def _start_hub_learning(client, device, hub_id, key, medium, signals):
 
     is_single_slot = bool(signals) and (is_transmit or medium == "ir")
     if is_single_slot and slot is None:
-        raise ValueError("Choose a signal to learn.")
+        raise ValueError(c.TEXT_HUB_SELECT_SIGNAL)
 
     name = slot["name"] if slot else payload.get("name")
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 50:
@@ -186,7 +186,7 @@ def _continue_hub_learning(client, device, hub_id, key, medium, signals, operati
     if not current or current[0] != device.id:
         if operation == "cancel":
             return {}
-        raise ValueError("Start a learning session for this device.")
+        raise ValueError(c.TEXT_HUB_START_SESSION)
 
     learning = _HubLearningSession(*current)
     is_tap_switch = device.model_id == c.RF_SWITCH_MODEL_ID_TAP
@@ -213,7 +213,7 @@ def _continue_hub_learning(client, device, hub_id, key, medium, signals, operati
         return {}
 
     if not is_current_session:
-        raise ValueError("This learning session has ended.")
+        raise ValueError(c.TEXT_HUB_SESSION_ENDED)
     if operation != "save":
         return result
 
@@ -424,6 +424,6 @@ def _get_hub_identifiers(include_device=False):
         id = int(fields.get("id"))
         device_id = int(fields.get("device_id")) if include_device else None
     except (TypeError, ValueError) as error:
-        raise BadRequest("Provide integer id and device_id values as required.") from error
+        raise BadRequest(c.TEXT_HUB_INTEGER_IDS) from error
 
     return id, device_id

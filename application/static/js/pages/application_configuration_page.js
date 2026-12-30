@@ -25,14 +25,14 @@ import { submitForm } from "../services/forms.js";
 
 const { http, popup, banners, signal } = mountPage("dashboard");
 let { weatherApiKey, telegramBotToken } = readPageData();
+
 //#region Elements
 const modulesTitleElem = document.getElementById("modulesTitle");
-const errorMessageConfigurationFieldElem =
-    document.getElementById("errorMessageConfigurationField");
+const errorMessageConfigurationFieldElem = document.getElementById("errorMessageConfigurationField");
 const weatherApiKeyTxtElem = document.getElementById("weatherApiKeyTxt");
 const telegramBotTokenTxtElem = document.getElementById("telegramBotTokenTxt");
-
 //#endregion
+
 //#region Key automation listeners
 /* Ledstrip modal flow */
 /****************************************************************************/

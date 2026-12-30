@@ -9,17 +9,17 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-from flask import Blueprint, request
+from flask import Blueprint, request                                            #Import Flask for webhosting
 
 
-import database_utility as db_util
-from server_manager import app, db, HubHost, Device, Location
+import database_utility as db_util                                              #Import database operations
+from server_manager import app, db, HubHost, Device, Location                   #Import Flask application and database resources
 import configuration as c                                                       #Import application configuration variables
 from DeviceManager import DeviceManager                                         #Import device manager
-from automation.adapter_registry import AdapterRoutingError
+from automation.adapter_registry import AdapterRoutingError                     #For command routing errors
 
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 dm = DeviceManager()
 device_bp = Blueprint("device_blueprints", __name__)
@@ -86,7 +86,7 @@ def list_devices(device_type=None):
         device_id = int(request.args.get("id")) if "id" in request.args else None
     except (TypeError, ValueError):
         return generate_json_http_response(
-            c.HTTP_CODE_BAD_REQUEST, "Invalid device ID or type.", use_http_status=True
+            c.HTTP_CODE_BAD_REQUEST, c.TEXT_DEVICE_INVALID_ID_TYPE, use_http_status=True
         )
 
     with app.app_context():
@@ -179,7 +179,7 @@ def update_device():
         id = int(request.form.get("id", payload.get("id")))
     except (TypeError, ValueError):
         return generate_json_http_response(
-            c.HTTP_CODE_BAD_REQUEST, "Invalid device ID.", use_http_status=True
+            c.HTTP_CODE_BAD_REQUEST, c.TEXT_DEVICE_INVALID_ID, use_http_status=True
         )
 
     with app.app_context():
@@ -254,7 +254,7 @@ def check_device_connection_status():
     try:
         id = int(request.args.get("id"))
     except (TypeError, ValueError):
-        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, "Invalid device ID.")
+        return generate_json_http_response(c.HTTP_CODE_BAD_REQUEST, c.TEXT_DEVICE_INVALID_ID)
 
     status = dm.check_device_connection_status(id)
 

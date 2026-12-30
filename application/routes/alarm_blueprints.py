@@ -14,8 +14,8 @@ import configuration as c                                                       
 from DeviceManager import DeviceManager                                         #Import device manager
 from logger import logi, logw, loge                                             #Import logging functions
 
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 dm = DeviceManager()
 alarm_bp = Blueprint("alarm_blueprints", __name__)

@@ -13,12 +13,12 @@ from flask import Blueprint, request, send_file, session                        
 import configuration as c                                                       #Import application configuration variables
 from DeviceManager import DeviceManager                                         #Import device manager
 from logger import logi, logw, loge                                             #Import logging functions
-from WeatherServiceClient import WeatherServiceClient
-import database_utility as db_util
+from WeatherServiceClient import WeatherServiceClient                           #Import the weather service client
+import database_utility as db_util                                              #Import database operations
 import os                                                                       #For file handling
 
-from utilities.authentication import minimum_role_required
-from utilities.response import generate_json_http_response
+from utilities.authentication import minimum_role_required                      #For endpoint access control
+from utilities.response import generate_json_http_response                      #For building controller responses
 
 dm = DeviceManager()
 data_bp = Blueprint("data_blueprints", __name__)

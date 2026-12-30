@@ -14,7 +14,7 @@ import configuration as c                                                       
 import requests                                                                 #Import requests for sending commands over HTTP
 from logger import log, logi, logw, loge                                        #Import logging functions
 import socket                                                                   #Import socket for checking connection
-import database_utility as db_util
+import database_utility as db_util                                              #Import database operations
 import json                                                                     #To generate JSON response strings
 
 

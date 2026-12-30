@@ -11,11 +11,11 @@
 #           https://github.com/LukedeMunk/zyrax-home-main-controller
 #
 ################################################################################
-import json
-from sqlalchemy import or_
-import configuration as c
-from logger import logi, logw
-from server_manager import (
+import json                                                                     #For JSON encoding and decoding
+from sqlalchemy import or_                                                      #For building database queries
+import configuration as c                                                       #Import application configuration variables
+from logger import logi, logw                                                   #Import logging functions
+from server_manager import (                                                    #Import Flask application and database resources
     app,
     db,
     Automation,
@@ -26,7 +26,7 @@ from server_manager import (
     GroupHasDevice
 )
 
-from . import database_core as core
+from . import database_core as core                                             #Import database core helpers
 
 ################################################################################
 #
@@ -61,7 +61,7 @@ def add_automation(configuration):
         if not success:
             return (False, error)
         
-        logi("Added automation [" + configuration["name"] + "]")
+        logi(c.VAR_TEXT_AUTOMATION_ADDED.format(configuration['name']))
 
         return (True, automation.id)
 
@@ -79,7 +79,7 @@ def update_automation(automation_id, configuration):
         automation = Automation.query.filter_by(id=automation_id).first()
 
         if automation is None:
-            logw("Could not find automation with ID [" + str(automation_id) + "]")
+            logw(c.VAR_TEXT_AUTOMATION_MISSING.format(str(automation_id)))
             return (False, "UI_TEXT_AUTOMATION_NOT_FOUND")
 
         for field in ["name", "enabled", "trigger_match", "concurrency_policy", "error_policy"]:
@@ -94,7 +94,7 @@ def update_automation(automation_id, configuration):
         success, error = core.commit_with_handling()
         if not success:
             return (False, error)
-        logi("Updated automation [" + automation.name + "]")
+        logi(c.VAR_TEXT_AUTOMATION_SAVED.format(automation.name))
         return (True, "")
 
 ################################################################################
@@ -142,7 +142,7 @@ def get_automation(id=None, name=None):
 #
 #   @brief  Returns automations, optionally filtered by trigger event type.
 #   @param  event_type     Optional trigger event type
-#   @return                Automation dictionaries
+#   @return              Automation dictionaries
 #
 ################################################################################
 def get_automations(event_type=None):
@@ -164,7 +164,7 @@ def get_automations(event_type=None):
 #   @param  event_type     Trigger event type
 #   @param  source_id      Optional source identifier
 #   @param  source_type    Optional source type
-#   @return                Automation dictionaries
+#   @return              Automation dictionaries
 #
 ################################################################################
 def get_automations_for_event(event_type, source_id=None, source_type=None):
@@ -249,7 +249,7 @@ def _replace_definition(automation_id, configuration):
 #
 #   @brief  Converts an automation row to a dictionary.
 #   @param  automation     Automation database row
-#   @return                Automation dictionary
+#   @return              Automation dictionary
 #
 ################################################################################
 def _automation_to_dictionary(automation):
@@ -265,7 +265,7 @@ def _automation_to_dictionary(automation):
 #   @brief  Returns ordered normalized definitions for an automation.
 #   @param  model          Definition database model
 #   @param  automation_id  Automation identifier
-#   @return                Definition dictionaries
+#   @return              Definition dictionaries
 #
 ################################################################################
 def _definitions(model, automation_id):
